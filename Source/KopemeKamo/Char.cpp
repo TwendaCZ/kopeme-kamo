@@ -75,10 +75,10 @@ void Kop::PickModel(FKit& K, int32 L)
 		K.Paint(Steel * 1.3f, 1).Cyl(FVector(0, 0, -12), 2, 1.6f, 34, 8).Ball(FVector(1, 0, 31), FVector(3, 8, 12), 14);
 		return;
 	}
-	if (L >= 8)
+	if (L >= 18)
 	{
 		K.Paint(Dark).Cyl(FVector(0,0,-15), 3, 3, 40);
-		K.Paint(L >= 20 ? Teal : Yellow, .45f).Box(FVector(0,0,23), FVector(18,16,24), 4);
+		K.Paint(L >= 48 ? Teal : Yellow, .45f).Box(FVector(0,0,23), FVector(18,16,24), 4);
 		for (int i=0; i<6; ++i)
 			K.Paint(i%2 ? Steel : Dark, .65f).Cyl(FVector(0,0,35+i*4), 10-i, 6-i, 5);
 		return;

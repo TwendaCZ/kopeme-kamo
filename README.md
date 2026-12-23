@@ -1,30 +1,29 @@
-# KOPEME, KÁMO!
+# KOPEME, KÁMO! • Cesta z hory
 
-Kopací hra pro dva v Unreal Engine 5.9. Dole kopete rudu a řešíte závaly, nahoře na dvorku ji pásy, drtič a pec mění na peníze.
+Jsi uprostřed hory. V ruce máš lžičku. První záběr tě posune o 0,000000001 % blíž k dennímu světlu. Kopej před sebe, po jedné sbírej hroudy a po modrých šipkách je odnes k výkupu.
 
-## Jak si zahrát
+## První výprava
 
-Unreal nepotřebujete.
+1. Spusť novou hru. Kopej do hnědé stěny před sebou levým tlačítkem myši.
+2. U každé hroudy stiskni E. Do prvního batohu se vejdou čtyři.
+3. Otoč se a po kolejích dojdi k tyrkysovému pultu. Klávesou E prodej celý batoh.
+4. Za první 4 Kč si klávesou 1 kup krumpáč. Další vylepšení postupně zdražují.
+5. Až uvidíš denní světlo, vyjdi ven. Můžeš zůstat, nebo po prodeji veškeré hlíny zahájit další horu. Za každou získáš trvale dalších 25 % základní síly. Začínáš zase se lžičkou a prázdnou peněženkou.
 
-1. V části **Releases** stáhněte `KOPEME-KAMO.zip`, celý ho rozbalte a spusťte `KopemeKamo.exe`.
-2. Oba zapněte Steam a přihlaste se, každý na svůj účet. Hru ve Steamu mít nemusíte, slouží jen ke spojení.
-3. Jeden klikne na **Hostovat novou hru** a pošle druhému kód z menu.
-4. Druhý kód zadá a klikne na **Připojit**.
-
-Oba musíte mít stejnou verzi hry. Je jen pro Windows a není podepsaná, takže Windows může při spuštění varovat.
-
-## Ovládání
-
-| Klávesa | Co dělá |
+| Klávesa | Akce |
 |---|---|
-| WASD, mezerník | pohyb, skok |
-| Levé tlačítko | kopat / postavit |
-| Pravé tlačítko | hodit kousek z krosny |
-| E | použít, chytit, vložit |
-| Q | čmuchadlo (ve výtahu nahoru) |
-| Kolečko nebo 1–8 | výběr věci |
-| R / X | otočit / sbalit stroj |
-| G | zařvat na kámoše |
+| WASD, mezerník | Pohyb a skok |
+| Levé tlačítko | Držením opakovaně kopeš |
+| E | Sebrat jednu hroudu, u pultu prodat náklad |
+| 1–4 u pultu | Síla, batoh, rychlost kopání, rychlost chůze |
+| N za východem | Začít další horu, pouze hostitel |
+| Esc | Nabídka a odchod |
+
+## Společná hra a ukládání
+
+Hraj sám nebo pošli spoluhráči kód z nabídky přes Steam. Oba potřebujete stejnou sestavenou verzi. Peníze, vylepšení a postup sdílíte, batoh má každý vlastní. Hostitel ukládá do samostatné pozice Hora_v1. Po načtení se neprodaná hlína vrátí na místo vykopání. Původní pozice Dul zůstává oddělená.
+
+Tahle větev obsahuje zdrojové soubory pro Unreal Engine 5.9. Starší vydané ZIPy novou horu neobsahují.
 
 ## Pro vývoj
 

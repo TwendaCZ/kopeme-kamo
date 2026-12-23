@@ -81,7 +81,7 @@ void AKopHUD::DrawHUD()
 	int64 Load;
 	const int Bag = R.Bag(C->ColorIx,&Load);
 	const int L = R.Levels[0];
-	const TCHAR* Tool = L == 0 ? TEXT("Lžička") : L == 1 ? TEXT("Krumpáč") : L < 8 ? TEXT("Ocelový krumpáč") : L < 20 ? TEXT("Vrták") : TEXT("Diamantový vrták");
+	const TCHAR* Tool = L == 0 ? TEXT("Lžička") : L == 1 ? TEXT("Krumpáč") : L < 18 ? TEXT("Ocelový krumpáč") : L < 48 ? TEXT("Vrták") : TEXT("Diamantový vrták");
 	Panel(22*U,22*U,425*U,103*U,Ink);
 	Text(FString::Printf(TEXT("HORA %d    /    CESTA VEN"),R.Escapes+1),42*U,35*U,18,Gold);
 	Text(FString::Printf(TEXT("%lld.%09lld %%"),R.Dug/1000000000LL,R.Dug%1000000000LL),42*U,58*U,33,White);
@@ -118,7 +118,7 @@ void AKopHUD::DrawHUD()
 	FString Hint;
 	if (Shop)
 	{
-		const TCHAR* Names[] = { TEXT("Síla ×2"),TEXT("Batoh +3"),TEXT("Rychlejší kopání"),TEXT("Rychlejší chůze") };
+		const TCHAR* Names[] = { TEXT("Síla nástroje"),TEXT("Batoh +3"),TEXT("Rychlejší kopání"),TEXT("Rychlejší chůze") };
 		Panel(Mid-378*U,H*.5f-188*U,756*U,376*U,Ink);
 		Text(TEXT("DÍLNA    /    VYLEPŠENÍ PRO CELOU PARTU"),Mid-345*U,H*.5f-162*U,21,Mint);
 		for (int i=0; i<4; ++i)
@@ -126,6 +126,8 @@ void AKopHUD::DrawHUD()
 			const int Level = R.Levels[i];
 			const int64 Price = Mountain::Price(i,Level);
 			const float Y = H*.5f+(-101+i*64)*U;
+			if (i == 0 && Price)
+				Text(FString::Printf(TEXT("%lld → %lld za záběr"),R.Power(),Mountain::Power(Level+1,R.Escapes)),Mid-345*U,Y+30*U,17,Dim);
 			Text(FString::Printf(TEXT("[%d]   %s   •   %d"),i+1,Names[i],Level),Mid-345*U,Y,24,White);
 			Text(Price ? FString::Printf(TEXT("%lld Kč"),Price) : FString(TEXT("MAX")),Mid+345*U,Y,24,Price && R.Cash>=Price ? Gold : Dim,1);
 		}

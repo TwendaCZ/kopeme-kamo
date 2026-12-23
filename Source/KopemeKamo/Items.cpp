@@ -54,10 +54,10 @@ void AKopChar::ServerUse_Implementation(int32 Action)
 		D.Value = Mountain::Scoop(R.Dug, R.Power());
 		D.Pos = FVector(X - FMath::RandRange(38,95), FMath::Clamp(Hit.Y + FMath::RandRange(-58,58), -225., 225.), 14);
 		R.Dug += D.Value;
-		R.Cuts.Add(FVector(15 + R.Levels[0]*2, Hit.Y, Hit.Z));
+		R.Cuts.Add(FVector(15 + R.Levels[0], Hit.Y, Hit.Z));
 		if (R.Cuts.Num() > 12) R.Cuts.RemoveAt(0);
 		MultiSwing();
-		G->MultiDebris(Hit - FVector(35,0,0), Kop::Wood, 6 + R.Levels[0]/2, 4 + R.Levels[0]*.22f);
+		G->MultiDebris(Hit - FVector(35,0,0), Kop::Wood, 6 + R.Levels[0]/4, 4 + R.Levels[0]*.12f);
 		G->MultiSfx(R.Outside() ? TEXT("S_Win") : TEXT("S_Dig1"), Hit, .7f, FMath::FRandRange(.85f,1.15f));
 		if (R.Outside()) G->MultiToast(TEXT("Denní světlo! Cesta ven je volná."), 1);
 	}
