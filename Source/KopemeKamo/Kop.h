@@ -18,6 +18,26 @@ class USkyAtmosphereComponent; class UExponentialHeightFogComponent; class UPost
 class UStaticMeshComponent; class USoundAttenuation; class SWidget;
 class AKopChar;
 
+struct FMountainSeam
+{
+	int64 Threshold;
+	int32 Bonus;
+	const TCHAR* Name;
+	FLinearColor Tint;
+};
+namespace Mountain
+{
+	inline const FMountainSeam Seams[] = {
+		{100, 20, TEXT("Měděná žíla"), {.94f,.31f,.09f}},
+		{10000, 100, TEXT("Malachit"), {.07f,.88f,.48f}},
+		{1000000, 400, TEXT("Ametystová dutina"), {.64f,.18f,.96f}},
+		{100000000, 900, TEXT("Ledový křemen"), {.36f,.81f,1.f}},
+		{1000000000, 1500, TEXT("Zlatá žíla"), {1.f,.72f,.09f}},
+		{25000000000LL, 3000, TEXT("Rudý granát"), {.93f,.08f,.18f}},
+		{80000000000LL, 5000, TEXT("Horský křišťál"), {.91f,1.f,.91f}}
+	};
+}
+
 USTRUCT()
 struct FMountainClod
 {
@@ -38,15 +58,38 @@ struct FMountainRun
 	UPROPERTY() TArray<int32> Levels;
 	UPROPERTY() TArray<FMountainClod> Dirt;
 
-	FMountainRun() { Levels.SetNumZeroed(4); }
+	UPROPERTY() int32 Drill = 0;
+	UPROPERTY() int32 Cart = 0;
+	UPROPERTY() bool bDrillPaused = false;
+	UPROPERTY() int32 Rank = 1;
+	UPROPERTY() int32 XP = 0;
+	UPROPERTY() int32 Points = 0;
+	UPROPERTY() TArray<int32> Talents;
+
+	FMountainRun() { Levels.SetNumZeroed(4); Talents.SetNumZeroed(6); }
+	int NeedXP() const;
+	int CartCapacity() const;
+	int64 PowerAt(int level) const;
+	int64 BotPrice(int index) const;
+	int64 DrillPower() const;
+	float DrillDelay() const;
+	float CartSpeed() const;
+	float SwingDelay() const;
+	float WalkSpeed() const;
+	void GainXP(int Amount);
+	bool Learn(int index);
+	void NextMountain();
 	bool Valid() const
 	{
 		if (Levels.Num() != 4 || Dug < 0 || Dug > Mountain::Goal || Escapes < 0 || Cash < 0 || Cash > Dug) return false;
 		for (int i=0; i<4; ++i) if (Levels[i]<0 || Levels[i]>Mountain::Limit(i)) return false;
+		if (Drill < 0 || Drill > 10 || Cart < 0 || Cart > 10 || Talents.Num() != 6) return false;
+		if (Rank < 1 || XP < 0 || Points < 0 || Points >= Rank) return false;
+		for (int32 T : Talents) if (T < 0 || T > 10) return false;
 		return Dirt.Num() <= Mountain::MaxLoose && Cuts.Num() <= 12;
 	}
-	int64 Power() const { return Mountain::Power(Levels[0], Escapes); }
-	int Capacity() const { return Mountain::Capacity(Levels[1]); }
+	int64 Power() const { return PowerAt(Levels[0]); }
+	int Capacity() const;
 	int Bag(int32 Id, int64* Value = nullptr) const;
 	int Nearest(FVector P) const;
 	bool Outside() const { return Dug == Mountain::Goal; }
@@ -99,6 +142,25 @@ UCLASS() class AKopState : public AGameStateBase
 {
 	GENERATED_BODY()
 public:
+	AKopState();
+	virtual void Tick(float Dt) override;
+	UPROPERTY(Replicated) FVector CartPos = FVector(-190,100,0);
+	UPROPERTY() UProceduralMeshComponent* Digger = nullptr;
+	UPROPERTY() UProceduralMeshComponent* Hauler = nullptr;
+	UPROPERTY() UProceduralMeshComponent* Auger = nullptr;
+	UPROPERTY() UProceduralMeshComponent* Cargo = nullptr;
+	void BuildBots();
+	void AnimateBots(float Dt);
+	void WorkBots(float Dt);
+	void Excavate(FVector Hit, bool bRobot);
+	int64 Sell(int32 OwnerId);
+	void Award(int32 Amount);
+	int64 RenderedDug = -1;
+	bool bAugerRunning = false;
+	UPROPERTY(Replicated) bool bReturning = false;
+	float DrillTimer = 0;
+	float GatherTimer = 0;
+	float WaitTimer = 0;
 	UPROPERTY(ReplicatedUsing=Refresh) FMountainRun Run;
 	UPROPERTY() UBoxComponent* Face = nullptr;
 	UPROPERTY() TArray<UProceduralMeshComponent*> Pieces;
@@ -127,7 +189,6 @@ public:
 	virtual void InitGameState() override;
 	virtual void RestartPlayer(AController* C) override;
 	virtual FString InitNewPlayer(APlayerController* PC, const FUniqueNetIdRepl& Id, const FString& Options, const FString& Portal) override;
-	virtual void Logout(AController* C) override;
 	virtual void PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& Id, FString& Error) override;
 	virtual void Tick(float Dt) override;
 };
@@ -152,6 +213,7 @@ public:
 	bool bBuilt = false, bFire = false;
 	float SwingT = 9, LastSwing = -9, StepDist = 0, SrvSwing = -9, Close = 1, Shake = 0;
 	int32 PickBuilt = -1;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	void BuildBody();
 	void BuildPick();
 	void LocalTick(float Dt);
@@ -170,6 +232,7 @@ UCLASS() class AKopPC : public APlayerController
 	GENERATED_BODY()
 public:
 	AKopPC();
+	bool bTalents = false;
 	TSharedPtr<SWidget> Menu;
 	int32 MenuKind = 0; // 2 pauza, 3 hlavni menu
 	AKopChar* Ch() const { return Cast<AKopChar>(GetPawn()); }

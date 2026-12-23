@@ -152,6 +152,8 @@ void AKopState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetim
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AKopState, Run);
+	DOREPLIFETIME(AKopState, CartPos);
+	DOREPLIFETIME(AKopState, bReturning);
 }
 
 void AKopState::Changed()
@@ -213,20 +215,6 @@ void AKopGameMode::PreLogin(const FString& Options, const FString& Address, cons
 {
 	// jeden muze mit zapnuty Steam a druhy ne (hra po Wi-Fi), proto tady typ uctu nekontroluju
 	Error = GameSession->ApproveLogin(Options);
-}
-
-void AKopGameMode::Logout(AController* C)
-{
-	if (AKopChar* K = C ? Cast<AKopChar>(C->GetPawn()) : nullptr)
-	{
-		if (AKopState* G = GetGameState<AKopState>())
-		{
-			for (FMountainClod& D : G->Run.Dirt)
-				if (D.Carrier == K->ColorIx) D.Carrier = -1;
-			G->Changed();
-		}
-	}
-	Super::Logout(C);
 }
 
 void AKopGameMode::Tick(float Dt)

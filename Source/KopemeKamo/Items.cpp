@@ -25,7 +25,7 @@ bool AKopChar::AtCounter() const
 
 bool AKopChar::CanDig(const FMountainRun& Run) const
 {
-	if (Run.Outside() || Run.Dirt.Num() >= Mountain::MaxLoose) return false;
+	if (Run.Outside() || Run.Bag(-1) >= Mountain::GroundLimit || Run.Dirt.Num() >= Mountain::MaxLoose) return false;
 	const FVector Eye = GetActorLocation() + FVector(0,0,60);
 	const FVector Aim = GetBaseAimRotation().Vector();
 	if (Aim.X < .35) return false;
@@ -34,7 +34,7 @@ bool AKopChar::CanDig(const FMountainRun& Run) const
 	return Reach > 0 && Reach <= 275 && FMath::Abs(Hit.Y) < 280 && Hit.Z > 0 && Hit.Z < 320;
 }
 
-// -1 dig, 0 collect/sell, 1..4 buy, 5 enter next mountain. Only the server mutates the run.
+// -1 dig, 0 collect/sell, 1..4 buy, 5 next mountain, 6..9 robots, 10..15 talents. Only the server mutates the run.
 void AKopChar::ServerUse_Implementation(int32 Action)
 {
 	AKopState* G = AKopState::Get(this);
@@ -45,30 +45,19 @@ void AKopChar::ServerUse_Implementation(int32 Action)
 	if (Action == -1)
 	{
 		const float Now = GetWorld()->GetTimeSeconds();
-		if (!CanDig(R) || Now - SrvSwing < Mountain::Delay(R.Levels[2]) * .91f) return;
+		if (!CanDig(R) || Now - SrvSwing < R.SwingDelay() * .91f) return;
 		SrvSwing = Now;
 		const FVector Aim = GetBaseAimRotation().Vector();
 		const double X = Mountain::Face(R.Dug);
 		const FVector Hit = P + FVector(0,0,60) + Aim * ((X-P.X)/Aim.X);
-		FMountainClod& D = R.Dirt.AddDefaulted_GetRef();
-		D.Value = Mountain::Scoop(R.Dug, R.Power());
-		D.Pos = FVector(X - FMath::RandRange(38,95), FMath::Clamp(Hit.Y + FMath::RandRange(-58,58), -225., 225.), 14);
-		R.Dug += D.Value;
-		R.Cuts.Add(FVector(15 + R.Levels[0], Hit.Y, Hit.Z));
-		if (R.Cuts.Num() > 12) R.Cuts.RemoveAt(0);
 		MultiSwing();
-		G->MultiDebris(Hit - FVector(35,0,0), Kop::Wood, 6 + R.Levels[0]/4, 4 + R.Levels[0]*.12f);
-		G->MultiSfx(R.Outside() ? TEXT("S_Win") : TEXT("S_Dig1"), Hit, .7f, FMath::FRandRange(.85f,1.15f));
-		if (R.Outside()) G->MultiToast(TEXT("Denní světlo! Cesta ven je volná."), 1);
+		G->Excavate(Hit,false);
 	}
 	else if (Action == 0 && AtCounter())
 	{
-		int64 Total;
-		if (!R.Bag(ColorIx, &Total)) return;
-		R.Dirt.RemoveAll([this](const FMountainClod& D){ return D.Carrier == ColorIx; });
-		R.Cash += Total;
+		const int64 Total = G->Sell(ColorIx);
+		if (!Total) return;
 		PC->ClientToast(FString::Printf(TEXT("+%lld Kč za hlínu"), Total), 1);
-		G->MultiSfx(TEXT("S_Coin"), P, .8f, 1);
 	}
 	else if (Action == 0)
 	{
@@ -86,9 +75,10 @@ void AKopChar::ServerUse_Implementation(int32 Action)
 	else if (Action == 5 && R.Outside() && P.X >= Mountain::Exit && PC->IsLocalController())
 	{
 		if (R.Dirt.Num()) { PC->ClientToast(TEXT("Nejdřív prodejte všechnu hlínu."), 2); return; }
-		const int32 Wins = R.Escapes + 1;
-		R = FMountainRun();
-		R.Escapes = Wins;
+		R.NextMountain();
+		G->CartPos = FVector(-190,100,0);
+		G->DrillTimer = G->GatherTimer = G->WaitTimer = 0;
+		G->bReturning = false;
 		int i = 0;
 		for (TActorIterator<AKopChar> It(GetWorld()); It; ++It)
 		{
@@ -97,7 +87,37 @@ void AKopChar::ServerUse_Implementation(int32 Action)
 		}
 		G->MultiToast(TEXT("Další hora! Trvalý bonus +25 % k síle."), 1);
 	}
+	else if ((Action == 6 || Action == 7) && AtCounter())
+	{
+		const int64 Cost = R.BotPrice(Action-6);
+		if (!Cost || R.Cash < Cost) { PC->ClientToast(TEXT("Na tento nákup nemáš dost peněz."),2); return; }
+		R.Cash -= Cost;
+		if (Action == 6) ++R.Drill; else ++R.Cart;
+		G->MultiSfx(TEXT("S_Buy"),P,1,.85f);
+		G->MultiToast(Action == 6 ? TEXT("Vrták je připravený. [R] zapne nebo pozastaví práci.") :
+			TEXT("Vozík sbírá a prodává hlínu. [F] ho pošle k výkupu."),1);
+	}
+	else if (Action == 8 && R.Drill && !R.Outside())
+	{
+		R.bDrillPaused = !R.bDrillPaused;
+		G->MultiToast(R.bDrillPaused ? TEXT("Vrták stojí.") : TEXT("Vrták zase kope."),1);
+	}
+	else if (Action == 9 && R.Cart)
+	{
+		if (!R.Bag(Mountain::HaulerId)) { PC->ClientToast(TEXT("Vozík je prázdný."),2); return; }
+		G->bReturning = true;
+		PC->ClientToast(TEXT("Vozík míří k výkupu."),1);
+		return;
+	}
+	else if (Action >= 10 && Action <= 15)
+	{
+		if (!R.Learn(Action-10)) { PC->ClientToast(TEXT("Tento talent teď nelze vylepšit."),2); return; }
+		G->MultiSfx(TEXT("S_Buy"),P,1,1.3f);
+	}
 	else return;
 	G->Changed();
-	if (Action > 0 || (Action == -1 && R.Outside())) if (AKopGameMode* GM = AKopGameMode::Get(this)) GM->Save();
+	if ((Action > 0 && Action != 8) || (Action == -1 && R.Outside()))
+	{
+		if (AKopGameMode* GM = AKopGameMode::Get(this)) GM->Save();
+	}
 }

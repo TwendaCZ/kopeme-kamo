@@ -97,6 +97,21 @@ void AKopChar::BeginPlay()
 	if (ColorIx >= 0) BuildBody();
 }
 
+void AKopChar::EndPlay(const EEndPlayReason::Type Reason)
+{
+	// On disconnect the controller can already be unpossessed at Logout.
+	if (HasAuthority() && Reason == EEndPlayReason::Destroyed && ColorIx >= 0)
+	{
+		if (AKopState* G = AKopState::Get(this))
+		{
+			for (FMountainClod& D : G->Run.Dirt)
+				if (D.Carrier == ColorIx) D.Carrier = -1;
+			G->Changed();
+		}
+	}
+	Super::EndPlay(Reason);
+}
+
 void AKopChar::OnRep_Color() { if (HasActorBegunPlay()) BuildBody(); }
 
 void AKopChar::BuildBody()
@@ -181,9 +196,9 @@ void AKopChar::LocalTick(float Dt)
 {
 	AKopPC* PC = Cast<AKopPC>(GetController());
 	const float Now = GetWorld()->GetTimeSeconds();
-	const bool bMenu = PC && PC->Menu.IsValid();
+	const bool bMenu = PC && (PC->Menu.IsValid() || PC->bTalents);
 	const AKopState* G = AKopState::Get(this);
-	if (G && bFire && !bMenu && CanDig(G->Run) && Now - LastSwing >= Mountain::Delay(G->Run.Levels[2]))
+	if (G && bFire && !bMenu && CanDig(G->Run) && Now - LastSwing >= G->Run.SwingDelay())
 	{
 		LastSwing = Now;
 		SwingT = 0;
@@ -194,7 +209,7 @@ void AKopChar::LocalTick(float Dt)
 	// ruka: pohupovani a svih
 	const float Sp = GetVelocity().Size2D();
 	const float Bob = Now * 9.5f;
-	const float t = FMath::Clamp(SwingT / (G ? FMath::Min(.32f, Mountain::Delay(G->Run.Levels[2])) : .32f), 0.f, 1.f), Sw = FMath::Sin(t * PI) * (t < 1);
+	const float t = FMath::Clamp(SwingT / (G ? FMath::Min(.32f, G->Run.SwingDelay()) : .32f), 0.f, 1.f), Sw = FMath::Sin(t * PI) * (t < 1);
 	Hand->SetRelativeLocation(FVector(46 + Sw * 12, 25 - Sw * 14, -25 + Sw * 5) + FVector(0, FMath::Sin(Bob * .5f) * 1.6f, FMath::Abs(FMath::Cos(Bob * .5f)) * 1.8f) * FMath::Min(1.f, Sp / 400));
 	Hand->SetRelativeRotation(FRotator(-72 * Sw, -14 * Sw, 0));
 	Shake = FMath::Max(0.f, Shake - Dt * .9f);
@@ -211,7 +226,7 @@ void AKopChar::Tick(float Dt)
 	Super::Tick(Dt);
 	const AKopState* G = AKopState::Get(this);
 	UCharacterMovementComponent* M = GetCharacterMovement();
-	if (G) M->MaxWalkSpeed = Mountain::Speed(G->Run.Levels[3]);
+	if (G) M->MaxWalkSpeed = G->Run.WalkSpeed();
 	SwingT += Dt;
 	if (HasAuthority() && GetActorLocation().Z < -180) SetActorLocation(FVector(100,0,100));
 	if (GetNetMode() == NM_DedicatedServer) return;

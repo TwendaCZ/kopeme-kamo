@@ -5,7 +5,9 @@ namespace Mountain
 {
 using Amount = long long;
 constexpr Amount Goal = 100000000000LL;
-constexpr int MaxLoose = 64;
+constexpr int HaulerId = 1000000000;
+constexpr int GroundLimit = 56;
+constexpr int MaxLoose = 320; // Includes four players' bags and the cart in transit.
 constexpr int Limit(int row) { return row == 0 ? 108 : 12; }
 
 // One early purchase per short trip, then three paid steps per doubling.
@@ -18,15 +20,23 @@ constexpr Amount BasePower(int level)
 constexpr Amount Power(int level, int escapes)
 {
 	const Amount base = BasePower(level);
-	if (escapes / 4LL >= Goal / base) return Goal;
+	if (escapes / 4LL > Goal / base) return Goal;
 	const Amount boosted = base + (base * (escapes % 4) + 3) / 4 + base * (escapes / 4LL);
 	return boosted < Goal ? boosted : Goal;
 }
 constexpr Amount Price(int row, int level)
 {
 	if (row < 0 || row > 3 || level < 0 || level >= Limit(row)) return 0;
-	if (row != 0) return (6LL + row * 2) << (3 * level);
-	return BasePower(level) * (4 + 2 * level + level * level / 4);
+	if (row != 0)
+	{
+		Amount cost = 6 + row * 2;
+		for (int i = 0; i < level; ++i) cost *= 7;
+		return cost;
+	}
+	// Preserve the first eight steps. Later purchases take progressively
+	// more loads even as bigger bags and the drill increase throughput.
+	const Amount depth = level > 8 ? level - 8 : 0;
+	return BasePower(level) * (4 + 2 * level + level * level / 4 + depth * depth * depth / 16);
 }
 inline bool Buy(int row, int& level, Amount& cash)
 {

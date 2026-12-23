@@ -6,6 +6,9 @@
 void AKopState::BeginPlay()
 {
 	Super::BeginPlay();
+	// The game state owns both the cave meshes and their collision volumes.
+	SetActorHiddenInGame(false);
+	SetActorEnableCollision(true);
 	using namespace Kop;
 	Cave = NewObject<USceneComponent>(this);
 	Cave->RegisterComponent();
@@ -70,6 +73,24 @@ void AKopState::BeginPlay()
 	for (int x=-230; x<4130; x+=85)
 		K.Paint(Wood).Box(FVector(x,0,0),{19,196,3},1);
 
+	// Paired crystal outcrops mark each layer on the way back to the counter.
+	for (const FMountainSeam& Seam : Mountain::Seams)
+	{
+		const double X = Mountain::Face(Seam.Threshold)-36;
+		for (int Side : {-1,1})
+		{
+			for (int i=0; i<17; ++i)
+			{
+				const FVector Start(X+Rand.RandRange(-72,72),Side*265,Rand.RandRange(10,168));
+				const FVector Axis = FVector(Rand.FRandRange(-.4f,.4f),-Side*.7f,1).GetSafeNormal();
+				const float Len = Rand.FRandRange(42.f,91.f);
+				const float Radius = Rand.FRandRange(6.f,18.f);
+				K.Paint(Seam.Tint*Rand.FRandRange(.5f,1.f),.24f,.33f).Cyl(Start,Radius,Radius*.8f,Len,5,false,Axis);
+				K.Paint(Seam.Tint,.14f,.72f).Cyl(Start+Axis*Len,Radius*.8f,.2f,Radius*1.6f,5,false,Axis);
+			}
+		}
+	}
+
 	// Brass weigh station, turquoise illuminated rim and matching return markers.
 	Solid({-320,0,52},{106,205,104},Teal);
 	K.Paint(Dark).Box({-320,0,108},{115,220,10});
@@ -105,29 +126,164 @@ void AKopState::BeginPlay()
 			Tile.Paint(Clay*Rand.FRandRange(.68f,1.34f)).Rock(FVector::ZeroVector, {31,38,38},Rand.RandRange(1,9999));
 			Stones.Add(Make(this,Face,Tile,FVector(-24,y,z)));
 		}
+	BuildBots();
 	Refresh();
+}
+
+void AKopState::BuildBots()
+{
+	if (GetNetMode() == NM_DedicatedServer) return;
+	using namespace Kop;
+	const FLinearColor Mint(.22f,1.f,.82f);
+	const FVector Forward(1,0,0);
+	// Shared tracked chassis. The drill operator looks back down the tunnel.
+	auto Chassis = [&](FKit& K, FLinearColor Coat, int Look)
+	{
+		K.Paint(Dark).Box({0,0,21},{76,50,18},5);
+		K.Paint(Coat,.3f).Box({0,0,32},{86,66,12},4);
+		for (int S : {-1,1})
+		{
+			const FVector Axis(0,S,0);
+			K.Paint(Dark).Box(FVector(0,27*S,14),{82,16,28},10);
+			for (int X : {-26,0,26})
+			{
+				K.Paint(Steel,.7f).Cyl(FVector(X,34*S,14),10,10,2,10,false,Axis);
+				K.Paint(Coat,.4f).Cyl(FVector(X,36*S,14),6,5,3,6,false,Axis);
+			}
+			for (int X=-30; X<=30; X+=10)
+				K.Paint(Dark*2).Box(FVector(X,27*S,3),{6,17,5},1);
+			K.Paint(Warm,0,.8f).Box(FVector(43,24*S,32),{3,10,5});
+			K.Paint(Red,0,.6f).Box(FVector(-43,24*S,32),{3,10,5});
+		}
+		K.At(FVector(28*Look,0,38),FRotator(0,Look<0 ? 180 : 0,0));
+		K.Paint(Steel,.7f).Cyl({0,0,0},10,9,21);
+		K.Paint(Coat,.25f).Box({0,0,30},{30,49,32},7);
+		K.Paint(Dark).Box({13,0,30},{9,43,23},4);
+		for (int S : {-1,1})
+		{
+			K.Paint(Mint,0,1).Ball(FVector(18,9*S,31),{2,3,6},10);
+			K.Paint(Steel,.6f).Cyl(FVector(0,23*S,31),8,7,5,10,false,FVector(0,S,0));
+		}
+		K.Paint(Yellow).Box({2,0,46},{40,55,6},2);
+		K.Paint(Yellow).Ball({0,0,47},{16,23,11},12,false);
+		K.Paint(Dark).Cyl({11,0,52},7,7,7,10,false,Forward);
+		K.Paint(Warm,0,1).Cyl({18,0,52},5,5,2,10,false,Forward);
+		K.At();
+	};
+
+	FKit Rig, Bit;
+	Chassis(Rig,Yellow,-1);
+	Rig.Paint(Yellow,.3f).Box({15,0,55},{48,51,40},6);
+	for (int S : {-1,1})
+		for (int X=0; X<=27; X+=9)
+			Rig.At(FVector(X,S*25,56),FRotator(20,0,0)).Paint(Dark).Box({0,0,0},{5,3,21},1);
+	Rig.At().Paint(Dark).Cyl({36,0,56},20,20,10,12,false,Forward);
+	Rig.Paint(Steel,.8f).Cyl({46,0,56},12,12,16,12,true,Forward);
+	Digger = Make(this,Cave,Rig);
+	Bit.Paint(Dark*3,.65f).Cyl({0,0,0},18,1,55,12,false,Forward);
+	// Two tapered helical rows of carbide teeth.
+	for (int Row : {0,180})
+		for (int I=0; I<24; ++I)
+		{
+			const double Radius = 18.-I*.67;
+			Bit.At(FVector(I*2,0,0),FRotator(0,0,Row+I*32))
+				.Paint(I%6 == 0 ? Yellow : Steel,.65f)
+				.Box(FVector(0,0,Radius),FVector(4,Radius*.62+2,Radius*.52+2),1);
+		}
+	Auger = Make(this,Digger,Bit,{54,0,56});
+
+	FKit Truck, Load;
+	Chassis(Truck,Teal,1);
+	Truck.Paint(Dark).Box({-12,0,39},{57,59,5});
+	for (int S : {-1,1})
+	{
+		Truck.Paint(Teal,.25f).Box(FVector(-12,29*S,53),{59,5,30});
+		Truck.Paint(Teal,.25f).Box(FVector(-12+27*S,0,53),{5,55,30});
+		Truck.Paint(Steel,.6f).Box(FVector(-12,29*S,68),{61,7,4},1);
+		for (int X : {-30,-12,6})
+			Truck.Paint(Cream).Box(FVector(X,32*S,53),{4,3,26},1);
+	}
+	Hauler = Make(this,Cave,Truck,CartPos);
+	for (int X : {-12,10})
+		for (int Y : {-11,11})
+			Load.Paint(Wood,0,.32f).Rock(FVector(X,Y,0),{13,14,14},133+X+Y*2);
+	Load.Paint(Rust,0,.45f).Rock({0,0,12},{15,15,12},541);
+	Load.Paint(Yellow,0,1).Cyl({0,0,23},4,0,7,5);
+	Cargo = Make(this,Hauler,Load,{-12,0,50});
+}
+
+void AKopState::AnimateBots(float Dt)
+{
+	if (!Digger || !Hauler) return;
+	const float Time = GetWorld()->GetTimeSeconds();
+	if (bAugerRunning)
+	{
+		const float Stroke = 54.f + 5.f*FMath::Sin(Time*13.f);
+		Auger->SetRelativeLocation(FVector(Stroke,0,56));
+		Auger->AddRelativeRotation(FRotator(0,0,Dt*(380+55*Run.Drill)));
+	}
+
+	if (Run.Cart <= 0) return;
+	const FVector Here = Hauler->GetRelativeLocation();
+	const FVector Delta = CartPos - Here;
+	const double Blend = FMath::Min(1.f,Dt*14.f);
+	Hauler->SetRelativeLocation(Here + Delta*Blend);
+	if (Delta.Size2D() > 2)
+	{
+		const double Heading = Hauler->GetRelativeRotation().Yaw;
+		const double Target = FMath::Atan2(Delta.Y,Delta.X)*180./PI;
+		double Turn = Target-Heading;
+		if (Turn > 180) Turn -= 360;
+		if (Turn < -180) Turn += 360;
+		Hauler->SetRelativeRotation(FRotator(1.5f*FMath::Sin(Time*18.f),Heading+Turn*Blend,0));
+	}
+	else Hauler->SetRelativeRotation(FRotator(0,Hauler->GetRelativeRotation().Yaw,0));
 }
 
 void AKopState::Refresh()
 {
 	if (!Face) return;
-	Face->SetRelativeLocation(FVector(Mountain::Face(Run.Dug)+40,0,160));
-	Face->SetVisibility(!Run.Outside(),true);
-	Face->SetCollisionEnabled(Run.Outside() ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
-	for (auto* S : Stones)
+	if (Digger && Hauler)
 	{
-		FVector P = S->GetRelativeLocation();
-		P.X = -24;
-		const double Stratum = (Mountain::Face(Run.Dug)-380.)/320.;
-		const double Ripple = FMath::Sin(Stratum + P.Y*.04 + P.Z*.02);
-		P.X += 5*Ripple;
-		for (const FVector& Cut : Run.Cuts)
+		const bool bDrill = Run.Drill > 0 && !Run.Outside();
+		Digger->SetVisibility(bDrill);
+		Auger->SetVisibility(bDrill);
+		Digger->SetRelativeLocation(FVector(Mountain::Face(Run.Dug)-100,-155,0));
+		bAugerRunning = bDrill && !Run.bDrillPaused && Run.Dirt.Num() < Mountain::MaxLoose - 4
+			&& Run.Bag(-1) < Mountain::GroundLimit - 4;
+		if (!bAugerRunning) Auger->SetRelativeLocation(FVector(46,0,56));
+
+		Hauler->SetVisibility(Run.Cart > 0);
+		if (!Run.Cart) Hauler->SetRelativeLocation(FVector(-190,100,0));
+		const int Count = Run.Cart > 0 ? Run.Bag(Mountain::HaulerId) : 0;
+		Cargo->SetVisibility(Count > 0);
+		if (Count > 0)
 		{
-			const double D = FVector2D(P.Y-Cut.Y,P.Z+160-Cut.Z).Size();
-			P.X += FMath::Max(0., Cut.X - D*.48);
+			const float Fill = float(Count)/Run.CartCapacity();
+			Cargo->SetRelativeLocation(FVector(-12,0,49+22*Fill));
 		}
-		P.X = FMath::Min(P.X, 19.);
-		S->SetRelativeLocation(P);
+	}
+	if (RenderedDug != Run.Dug)
+	{
+		RenderedDug = Run.Dug;
+		Face->SetRelativeLocation(FVector(Mountain::Face(Run.Dug)+40,0,160));
+		Face->SetVisibility(!Run.Outside(),true);
+		Face->SetCollisionEnabled(Run.Outside() ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
+		for (auto* S : Stones)
+		{
+			FVector P = S->GetRelativeLocation();
+			P.X = -24;
+			const double Stratum = (Mountain::Face(Run.Dug)-380.)/320.;
+			const double Ripple = FMath::Sin(Stratum + P.Y*.04 + P.Z*.02);
+			P.X += 5*Ripple;
+			for (const FVector& Cut : Run.Cuts)
+			{
+				const double D = FVector2D(P.Y-Cut.Y,P.Z+160-Cut.Z).Size();
+				P.X += FMath::Max(0., Cut.X - D*.48);
+			}
+			P.X = FMath::Min(P.X, 19.);
+			S->SetRelativeLocation(P);
+		}
 	}
 	int i = 0;
 	for (const FMountainClod& D : Run.Dirt)
