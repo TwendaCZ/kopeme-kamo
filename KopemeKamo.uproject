@@ -1,0 +1,24 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.9",
+	"Category": "Game",
+	"Description": "KOPEME, KAMO! - kopaci co-op pro dva",
+	"Modules": [
+		{ "Name": "KopemeKamo", "Type": "Runtime", "LoadingPhase": "Default" }
+	],
+	"Plugins": [
+		{ "Name": "Niagara", "Enabled": false },
+		{ "Name": "ChaosNiagara", "Enabled": false },
+		{ "Name": "NiagaraSimCaching", "Enabled": false },
+		{ "Name": "ChaosCloth", "Enabled": false },
+		{ "Name": "GeometryCache", "Enabled": false },
+		{ "Name": "Paper2D", "Enabled": false },
+		{ "Name": "ProceduralMeshComponent", "Enabled": true },
+		{ "Name": "OnlineSubsystem", "Enabled": true },
+		{ "Name": "OnlineSubsystemUtils", "Enabled": true },
+		{ "Name": "OnlineSubsystemSteam", "Enabled": true },
+		{ "Name": "SteamSockets", "Enabled": true },
+		{ "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] },
+		{ "Name": "EditorScriptingUtilities", "Enabled": true, "TargetAllowList": [ "Editor" ] }
+	]
+}

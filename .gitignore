@@ -1,0 +1,12 @@
+Binaries/
+Build/
+DerivedDataCache/
+Intermediate/
+Saved/
+Hotovo/
+.vs/
+.vscode/
+.claude/
+*.sln
+*.slnx
+*.zip
