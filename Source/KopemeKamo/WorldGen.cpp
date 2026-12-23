@@ -61,15 +61,14 @@ void OreCluster(FKit& K)
 }
 }
 
-void AKopState::BeginPlay()
+void AMountainSide::BeginPlay()
 {
 	Super::BeginPlay();
-	// The game state owns both the cave meshes and their collision volumes.
+	// Geometry, robots and collision share one lane-local coordinate system.
 	SetActorHiddenInGame(false);
 	SetActorEnableCollision(true);
 	using namespace Kop;
-	Cave = NewObject<USceneComponent>(this);
-	Cave->RegisterComponent();
+	Cave->SetWorldLocationAndRotation(Mountain::WorldPoint(FVector::ZeroVector,Lane),FRotator(0,Lane ? 180 : 0,0));
 	auto Block = [this](FVector P, FVector Size)
 	{
 		UBoxComponent* B = NewObject<UBoxComponent>(this);
@@ -100,15 +99,15 @@ void AKopState::BeginPlay()
 		Block(P,Size);
 		K.Paint(C).Box(P,Size,0);
 	};
-	Solid({2000,0,-25},{5100,700,50},WoodDark);
-	Solid({1800,0,350},{4700,700,60},Slate);
-	Solid({-510,0,160},{60,700,350},Slate);
+	Solid({2115,0,-25},{4870,700,50},WoodDark);
+	Solid({1915,0,350},{4470,700,60},Slate);
+
 	Block({4530,0,180},{50,700,400});
 	FRandomStream Rand(9387);
 	for (int Side : {-1,1})
 	{
-		Solid(FVector(2000,Side*315,160),{5100,60,350},Slate);
-		for (int x=-470; x<4140; x+=92)
+		Solid(FVector(2115,Side*315,160),{4870,60,350},Slate);
+		for (int x=-300; x<4140; x+=92)
 		{
 			const int32 Layer = GalleryLayer(x);
 			const FLinearColor Base = Layer ? GalleryRock(Layer,false) : Slate;
@@ -127,7 +126,7 @@ void AKopState::BeginPlay()
 			K.Paint(Dark).Box(FVector(x,Side*219,235),{26,32,5});
 			if (Side == 1) K.Paint(Wood).Box(FVector(x,0,282),{28,500,24});
 		}
-		K.Paint(Steel,.7f).Box(FVector(1850,Side*80,1),{4600,6,3},1);
+		K.Paint(Steel,.7f).Box(FVector(1940,Side*80,1),{4520,6,3},1);
 	}
 	for (int x=-200; x<4140; x+=540)
 		Light(FVector(x,65,214),x%1080 == 340 ? Ice : Warm,36);
@@ -153,16 +152,44 @@ void AKopState::BeginPlay()
 	}
 
 	// Brass weigh station, turquoise illuminated rim and matching return markers.
-	Solid({-320,0,52},{106,205,104},Teal);
+	if (!Lane)
+	{
+		Solid({-320,0,52},{106,205,104},Teal);
 	K.Paint(Dark).Box({-320,0,108},{115,220,10});
 	K.Paint(Ice,0,3).Box({-320,0,115},{118,224,4});
 	K.Paint(Steel,.7f).Cyl({-320,0,117},32,47,19);
-	for (int i=0; i<5; ++i) K.Paint(Yellow,.6f).Box(FVector(-262,i*30-60,61),{6,14,55});
-	Light({-170,0,180},Ice,48);
+	}
+	const FLinearColor TeamColor = Lane ? FLinearColor(1.f,.22f,.055f) : Ice;
+	for (int i=0; i<5; ++i) K.Paint(TeamColor,0,.7f).Box(FVector(-262,i*30-60,61),{6,14,55});
+	Light({-170,0,180},TeamColor,48);
+	// Coloured posts distinguish the two lanes from the central counter.
+	for (int side : {-1,1})
+	{
+		K.Paint(TeamColor,0,.82f).Box(FVector(-120,side*217,220),{28,18,114},5);
+		for (int j=0; j<3; ++j)
+			K.At(FVector(-135+j*36,side*220,255),FRotator::ZeroRotator)
+				.Paint(TeamColor,0,.88f).Box({0,0,0},{22,11,15},2);
+		K.At();
+	}
 	for (int x=75; x<4100; x+=280)
 		for (int side : {-1,1})
-			K.At(FVector(x,side*12,4),FRotator(0,side*34,0)).Paint(Ice,0,1.1f).Box(FVector::ZeroVector, {46,6,2},0);
+			K.At(FVector(x,side*12,4),FRotator(0,side*34,0)).Paint(TeamColor,0,1.1f).Box(FVector::ZeroVector, {46,6,2},0);
 	K.At();
+
+	// The chequered strip spans the exact finish plane on both sides.
+	for (int side : {-1,1})
+	{
+		K.Paint(Dark).Box(FVector(Mountain::Exit,side*236,134),{24,32,268},4);
+		K.Paint(TeamColor,0,1).Box(FVector(Mountain::Exit-14,side*236,134),{4,13,258},1);
+	}
+	for (int i=0; i<24; ++i)
+		for (int j=0; j<2; ++j)
+		{
+			const bool bWhite = (i+j)%2==0;
+			K.Paint(bWhite ? Cream : Dark,0,bWhite ? .78f : .03f)
+				.Box(FVector(Mountain::Exit,-230+i*20,252+j*20),{13,20,20},0)
+				.Box(FVector(Mountain::Exit-10+j*20,-230+i*20,3),{20,20,2},0);
+		}
 
 	// Sunset through a saddle in the far ridge, a glacial lake and firs on the near bank.
 	const FLinearColor Snow(.81f,.93f,1.f), Pine(.025f,.15f,.14f);
@@ -217,10 +244,11 @@ void AKopState::BeginPlay()
 	OreCluster(Gold);
 	Vein = Make(this,Cave,Gold);
 	BuildBots();
+	if (GetNetMode()!=NM_DedicatedServer) BuildFleet();
 	Refresh();
 }
 
-void AKopState::BuildBots()
+void AMountainSide::BuildBots()
 {
 	if (GetNetMode() == NM_DedicatedServer) return;
 	using namespace Kop;
@@ -302,7 +330,7 @@ void AKopState::BuildBots()
 	Cargo = Make(this,Hauler,Load,{-12,0,50});
 }
 
-void AKopState::AnimateBots(float Dt)
+void AMountainSide::AnimateBots(float Dt)
 {
 	if (!Digger || !Hauler) return;
 	const float Time = GetWorld()->GetTimeSeconds();
@@ -330,7 +358,7 @@ void AKopState::AnimateBots(float Dt)
 	else Hauler->SetRelativeRotation(FRotator(0,Hauler->GetRelativeRotation().Yaw,0));
 }
 
-void AKopState::Refresh()
+void AMountainSide::Refresh()
 {
 	if (!Face) return;
 	if (Digger && Hauler)

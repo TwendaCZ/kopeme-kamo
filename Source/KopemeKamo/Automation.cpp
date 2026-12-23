@@ -1,26 +1,50 @@
 #include "Kop.h"
+#include "Components/SceneComponent.h"
 
 namespace
 {
 	const FVector UnloadPoint(-190,100,0);
 }
 
-AKopState::AKopState()
+AMountainSide::AMountainSide()
 {
+	bReplicates = true;
+	bAlwaysRelevant = true;
+	Cave = CreateDefaultSubobject<USceneComponent>(TEXT("Gallery"));
+	SetRootComponent(Cave);
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.bStartWithTickEnabled = true;
 	SetNetUpdateFrequency(15.f);
 }
 
-void AKopState::Tick(float Dt)
+void AMountainSide::Tick(float Dt)
 {
 	Super::Tick(Dt);
-	if (!Cave || (!Run.Drill && !Run.Cart)) return;
-	if (HasAuthority()) WorkBots(Dt);
-	if (GetNetMode() != NM_DedicatedServer) AnimateBots(Dt);
+	if (!Face) return;
+	const AKopState* Match = AKopState::Get(this);
+	if (!Match || Match->Locked()) return;
+	if (HasAuthority())
+	{
+		if (Run.Drill || Run.Cart) WorkBots(Dt);
+		if (Run.Fleet.Total())
+		{
+			// A bounded server step keeps catch-up work predictable after a hitch.
+			FleetClock = FMath::Min(.5f,FleetClock + Dt);
+			while (FleetClock >= .1f)
+			{
+				FleetClock -= .1f;
+				SimulateFleet(.1f);
+			}
+		}
+	}
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		if (Run.Drill || Run.Cart) AnimateBots(Dt);
+		AnimateFleet(Dt);
+	}
 }
 
-void AKopState::Award(int32 Amount)
+void AMountainSide::Award(int32 Amount)
 {
 	const int32 OldRank = Run.Rank;
 	Run.GainXP(Amount);
@@ -31,7 +55,7 @@ void AKopState::Award(int32 Amount)
 }
 
 // Use one transaction for people and machines. No payout until a load reaches the counter.
-int64 AKopState::Sell(int32 OwnerId)
+int64 AMountainSide::Sell(int32 OwnerId)
 {
 	if (OwnerId < 0) return 0;
 	int64 Total;
@@ -41,21 +65,35 @@ int64 AKopState::Sell(int32 OwnerId)
 	for (const FMountainClod& D : Run.Dirt)
 		if (D.Carrier == OwnerId && D.bGold) ++Gold;
 	Run.Dirt.RemoveAll([OwnerId](const FMountainClod& D){ return D.Carrier == OwnerId; });
+	return Settle(Count,Gold,Total,OwnerId == Mountain::HaulerId);
+}
+
+int64 AMountainSide::Settle(int32 Count, int32 Gold, int64 Total, bool bCart)
+{
+	if (!Count) return 0;
+	FRobotFleet& F = Run.Fleet;
+	const int Refined = FMath::Min(Count,int(F.Polish));
+	const int Forged = FMath::Min(Count,int(F.Fabrication));
+	F.Polish -= Refined;
+	F.Fabrication -= Forged;
+	// Equal shares of the batch value; round once at the counter.
+	Total += (Total * Refined + Count) / (2 * Count);
+	F.Parts += Count + Forged;
+	if (bCart) { F.Delivered += Count; F.Revenue += Total; }
 	Run.Cash += Total;
-	const bool bCart = OwnerId == Mountain::HaulerId;
 	Award(Count * (bCart ? 1 : 3) + Gold * 5);
 	RecordSale(Count,Gold,bCart);
-	MultiSfx(TEXT("S_Coin"),UnloadPoint,OwnerId == Mountain::HaulerId ? .32f : .8f,1);
+	MultiSfx(TEXT("S_Coin"),UnloadPoint,bCart ? .24f : .8f,1);
 	return Total;
 }
 
-void AKopState::Excavate(FVector Hit, bool bRobot)
+void AMountainSide::Excavate(FVector Hit, bool bRobot, int64 Power, bool bGoldCharge, bool bBlast)
 {
 	FMountainClod& D = Run.Dirt.AddDefaulted_GetRef();
-	const int64 Volume = Mountain::Scoop(Run.Dug,bRobot ? Run.DrillPower() : Run.Power());
-	D.bGold = !bRobot && Run.HitsVein(Hit);
+	const int64 Volume = Mountain::Scoop(Run.Dug,Power > 0 ? Power : (bRobot ? Run.DrillPower() : Run.Power()));
+	D.bGold = bGoldCharge || (!bRobot && Run.HitsVein(Hit));
 	D.Value = Volume * (D.bGold ? 3 : 1);
-	if (D.bGold) ++Run.VeinSequence;
+	if (D.bGold && !bRobot) ++Run.VeinSequence;
 	D.Pos = FVector(Hit.X - FMath::RandRange(38,95), FMath::Clamp(Hit.Y + FMath::RandRange(-58,58), -225., 225.), 14);
 	Run.Dug += Volume;
 	Run.Cuts.Add(FVector(15 + (bRobot ? 4*Run.Drill : Run.Levels[0]), Hit.Y, Hit.Z));
@@ -71,17 +109,28 @@ void AKopState::Excavate(FVector Hit, bool bRobot)
 			MultiSfx(TEXT("S_Ore"),Hit,.8f,1.1f);
 		}
 	}
-	MultiDebris(Hit - FVector(35,0,0), D.bGold ? Kop::Yellow : Kop::Wood, bRobot ? 5 : 6 + Run.Levels[0]/4, 4 + Run.Levels[0]*.12f);
+	// Simulate every load but cap the number of particle systems and sounds.
+	if (Power > 0 && !bBlast && !Run.Outside() && FleetFx > 0) return;
+	if (Power > 0) FleetFx = .32f;
+	MultiDebris(Hit - FVector(35,0,0), D.bGold ? Kop::Yellow : Kop::Wood, bBlast ? 18 : bRobot ? 5 : 6 + Run.Levels[0]/4, 4 + Run.Levels[0]*.12f);
 	if (Run.Outside())
 	{
-		MultiSfx(TEXT("S_Win"),Hit,1,1);
-		MultiToast(TEXT("Denní světlo! Cesta ven je volná."), 1);
+		AKopState* Match = AKopState::Get(this);
+		if (Match && Match->bRace && Match->Winner < 0)
+			Match->MultiToast(Lane ? TEXT("Západ prorazil! Rozhodne doběh do cíle.") :
+				TEXT("Východ prorazil! Rozhodne doběh do cíle."),4);
+		else
+		{
+			MultiSfx(TEXT("S_Win"),Hit,1,1);
+			MultiToast(TEXT("Denní světlo! Cesta ven je volná."),1);
+		}
 	}
+	else if (bBlast) MultiSfx(TEXT("S_Boom"),Hit,.34f,.95f);
 	else if (D.bGold) MultiSfx(TEXT("S_Ore"),Hit,.64f,1.22f);
 	else MultiSfx(bRobot ? TEXT("S_Machine") : TEXT("S_Dig1"), Hit, bRobot ? .22f : .7f, FMath::FRandRange(.85f,1.15f));
 }
 
-void AKopState::WorkBots(float Dt)
+void AMountainSide::WorkBots(float Dt)
 {
 	if (Run.Drill && !Run.bDrillPaused && !Run.Outside())
 	{
@@ -147,10 +196,10 @@ void AKopState::WorkBots(float Dt)
 	}
 }
 
-void FMountainRun::NextMountain()
+void FMountainRun::NextMountain(bool bPrestige)
 {
 	// Reset equipment and the tunnel. Keep the team's training across expeditions.
-	++Escapes;
+	if (bPrestige) ++Escapes;
 	Dug = Cash = 0;
 	Cart = Drill = 0;
 	bDrillPaused = bCartParked = false;

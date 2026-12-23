@@ -61,7 +61,7 @@ int64 FMountainRun::OrderPay() const
 	return OrderRate * OrderGoal() * CurrentOrder(OrderIndex).PayPerClod;
 }
 
-void AKopState::RecordSale(int Count, int Gold, bool bCart)
+void AMountainSide::RecordSale(int Count, int Gold, bool bCart)
 {
 	// A sale belongs to one order only. Lock its rate on issue, so upgrades
 	// can't change the price retroactively while cargo is on its way.

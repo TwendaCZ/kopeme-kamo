@@ -2,6 +2,41 @@
 
 Jsi uprostřed hory. V ruce máš lžičku. První záběr tě posune o 0,000000001 % blíž k dennímu světlu. Kopej před sebe, po jedné sbírej hroudy a po modrých šipkách je odnes k výkupu.
 
+## Závod 1 na 1
+
+1. Oba spusťte stejnou sestavenou verzi. Hostitel vybere **Hostovat závod 1 na 1** nebo **Pokračovat v závodě 1 na 1**. Přes Esc zkopíruje svůj kód pro Steam. Druhý hráč kód zadá v nabídce a klikne na **Připojit**. Na stejné síti můžete použít IP adresu.
+2. Po načtení obou stran proběhne odpočet 3–2–1. Hostitel kope modrým tunelem na východ, soupeř oranžovým na západ. Oba se vracíte ke stejnému pultu uprostřed hory, ale každý má vlastní peníze, díly, zakázky, talenty a stroje.
+3. **Vyhrává první hráč, který proběhne šachovnicí na konci svého tunelu.** Poslední kus může vytěžit robot. Na světlo musíš doběhnout sám. Čas a postup soupeře vidíš při hře, rekord najdeš pod Esc.
+4. Odpojení v režimu 1 na 1 zastaví závod i obě flotily. Po návratu se znovu odpočítají tři sekundy.
+5. Pro odvetu se oba vraťte k výkupu. Jeden stiskne **N**, druhý má 45 sekund na potvrzení stejnou klávesou. Vlastní hlas můžeš opětovným stiskem zrušit. Nové kolo smaže vybavení, flotilu, rozpracované zakázky, díly a peníze obou stran. Po vyhraném závodě získají obě strany bonus za horu a plány podle velikosti vlastní flotily. Při předčasném restartu tyto bonusy nedostanete. Talenty a dosažené úrovně zůstanou.
+
+## Velitelství flotily
+
+Stiskni **B** kdekoli v tunelu. Každá strana může mít 120 robotů vedle původního vrtáku a vozíku. Každá prodaná hrouda přidá jeden díl. První kurýr stojí 140 Kč a 8 dílů, první horník 220 Kč a 12 dílů.
+
+| Typ | Odemčení bez plánů | Co dělá |
+|---|---:|---|
+| 1 · Horník | Hned | Těží a nechává hroudy na zemi. Čtyři místa nechá pro hráče. |
+| 2 · Kurýr | Hned | Sbírá náklad a prodává ho po návratu k pultu. |
+| 3 · Skener | 3 roboti | Připravuje horníkům zlaté hroudy za trojnásobek. Ruční zlatý bod nechává hráči. |
+| 4 · Třídič | 7 robotů | Zvyšuje hodnotu zpracované části nákladu o 50 %. |
+| 5 · Mechanik | 12 robotů | Odvádí teplo. Nad 70 bodů teploty klesá výkon. |
+| 6 · Generátor | 16 robotů | Posiluje základní zdroj o výkonu 22 W. Nedostatek proudu roboty zpomalí. |
+| 7 · Výrobník dílů | 24 robotů | Za zpracovanou hroudu přidá při prodeji druhý díl. |
+| 8 · Demoliční robot | 40 robotů | Připraví odstřel o síle 12násobku základu nástroje. |
+
+| Ve flotile | Akce |
+|---|---|
+| 1–8 nebo šipky nahoru a dolů | Vybrat typ |
+| Enter / K | Koupit jednoho / až pět podle rozpočtu |
+| U | Výzkum pro celý typ, až pět stupňů |
+| X | Vypnout nebo zapnout skupinu. Vypnutí kurýři nejdřív vyloží náklad. |
+| P | Dát přednost nejbližší hroudě, zlatu nebo nejdražší hroudě |
+| O | Turbo na 18–30 sekund za díly. Zvedne výkon až o 75 % a přidá teplo. Po skončení potřebuje 45 sekund na obnovu. |
+| B / Esc | Zavřít velitelství |
+
+Pokud horníci čekají u plné stěny, přidej kurýry nebo jim zvětši kapacitu. Při nedostatku proudu vypni méně potřebné profese. Za přechod do další hory získáš jeden trvalý plán, se 40 roboty dva a se 100 tři. Každý plán zlepší výkon o 1,5 % a sníží počet robotů potřebných k odemčení profesí o jednoho. Limit je 40 plánů.
+
 ## První výprava
 
 1. Spusť novou hru. Kopej do hnědé stěny před sebou levým tlačítkem myši.
@@ -21,7 +56,8 @@ Jsi uprostřed hory. V ruce máš lžičku. První záběr tě posune o 0,000000
 | F | Poslat naložený vozík k výkupu i s částečným nákladem |
 | H | Po vyložení zaparkovat vozík nebo ho znovu vyslat do tunelu |
 | T, potom 1–6 | Otevřít talenty a utratit bod pro celou partu |
-| N za východem | Začít další horu, pouze hostitel |
+| B | Otevřít velitelství flotily |
+| N | V závodě hlasovat u pultu, při samostatné hře za východem začít další horu |
 | Esc | Nabídka a odchod |
 
 ## Zlato a zakázky
@@ -46,7 +82,11 @@ Do další hory si přeneseš úroveň, XP, volné body a všechny talenty. Vyba
 
 ## Společná hra a ukládání
 
-Hraj sám nebo pošli spoluhráči kód z nabídky přes Steam. Oba potřebujete stejnou sestavenou verzi. Peníze, vylepšení a postup sdílíte, batoh má každý vlastní. Hra střídá dvě pozice hostitele, `Hora_v1` a `Hora_v1_recovery`. Při pokračování načte nejnovější platný záznam. Pokud nejde přečíst ani jeden, zůstaneš v nabídce. Ukládá se i náklad hostitele a vozíku, neprodané hroudy spoluhráčů se po načtení vrátí na místo vykopání. Původní pozice `Dul` zůstává oddělená.
+Závod 1 na 1 má oddělené pozice `Duel_v1` a `Duel_v1_recovery`. Obnovují se obě strany, peníze, batohy, náklady kurýrů, rozpracovaná výroba, skóre a čas. Další připojený hráč přebírá uloženou západní stranu.
+
+Běžné hostování používá `Hora_v1` a `Hora_v1_recovery`. Můžeš hrát sám. Pokud se připojí soupeř do rozehrané hry, otevře se protější strana bez čekání a bez smazání dosavadního náskoku. Další hráči posilují menší tým. V rámci týmu sdílíte finance a stroje. Po načtení se neprodaná hlína dočasných hostů vrátí na místo vykopání.
+
+Hra střídá dva záznamy příslušného režimu a při pokračování vybere nejnovější platný. Původní pozice `Dul` zůstává oddělená.
 
 Tahle větev obsahuje zdrojové soubory pro Unreal Engine 5.9. Starší vydané ZIPy novou horu neobsahují.
 

@@ -20,6 +20,8 @@ AKopChar::AKopChar()
 	bUseControllerRotationYaw = true;
 	SetNetUpdateFrequency(60);
 	GetCapsuleComponent()->InitCapsuleSize(32, 82);
+	// A rival cannot barricade the depot or the finish with their character.
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn,ECR_Ignore);
 	GetMesh()->SetComponentTickEnabled(false);
 	UCharacterMovementComponent* M = GetCharacterMovement();
 	M->MaxWalkSpeed = 480;
@@ -68,6 +70,7 @@ void AKopChar::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AKopChar, ColorIx);
+	DOREPLIFETIME(AKopChar, Side);
 }
 void Kop::PickModel(FKit& K, int32 L)
 {
@@ -137,7 +140,12 @@ void AKopChar::EndPlay(const EEndPlayReason::Type Reason)
 	// On disconnect the controller can already be unpossessed at Logout.
 	if (HasAuthority() && Reason == EEndPlayReason::Destroyed && ColorIx >= 0)
 	{
-		if (AKopState* G = AKopState::Get(this))
+		UKopGameInstance* GI = GetGameInstance<UKopGameInstance>();
+		if (GI && GI->bDuelSlot)
+		{
+			if (AKopGameMode* GM = AKopGameMode::Get(this)) GM->Remember(this);
+		}
+		else if (AKopState* State = AKopState::Get(this)) if (AMountainSide* G = State->LaneFor(Side))
 		{
 			for (FMountainClod& D : G->Run.Dirt)
 				if (D.Carrier == ColorIx) D.Carrier = -1;
@@ -196,7 +204,8 @@ void AKopChar::BuildBody()
 
 void AKopChar::BuildPick()
 {
-	const AKopState* G = AKopState::Get(this);
+	const AKopState* State = AKopState::Get(this);
+	const AMountainSide* G = State ? State->LaneFor(Side) : nullptr;
 	const int32 L = G ? G->Run.Levels[0] : 0;
 	// Rebuild only at visible milestones, including when a replicated pawn is possessed.
 	const int32 Tier = L >= 48 ? 48 : L >= 32 ? 32 : L >= 18 ? 18 : L >= 8 ? 8 : L >= 2 ? 2 : L;
@@ -236,13 +245,14 @@ void AKopChar::LocalTick(float Dt)
 {
 	AKopPC* PC = Cast<AKopPC>(GetController());
 	const float Now = GetWorld()->GetTimeSeconds();
-	const bool bMenu = PC && (PC->Menu.IsValid() || PC->bTalents);
-	const AKopState* G = AKopState::Get(this);
+	const bool bMenu = PC && (PC->Menu.IsValid() || PC->bTalents || PC->bFleet);
+	const AKopState* State = AKopState::Get(this);
+	const AMountainSide* G = State ? State->LaneFor(Side) : nullptr;
 	// The initial E press is handled by the controller. Never repeat a sale.
 	if (G && PC && !bMenu && !AtCounter() && PC->IsInputKeyDown(EKeys::E))
 	{
 		GatherHeld = FMath::Min(.32f, GatherHeld + Dt);
-		if (GatherHeld >= .32f && G->Run.Bag(ColorIx) < G->Run.Capacity() && G->Run.Nearest(GetActorLocation()) != INDEX_NONE)
+		if (GatherHeld >= .32f && G->Run.Bag(ColorIx) < G->Run.Capacity() && G->Run.Nearest(Mountain::WorldPoint(GetActorLocation(),Side)) != INDEX_NONE)
 		{
 			GatherHeld -= .18f;
 			ServerUse(17);
@@ -307,11 +317,12 @@ void AKopChar::LocalTick(float Dt)
 void AKopChar::Tick(float Dt)
 {
 	Super::Tick(Dt);
-	const AKopState* G = AKopState::Get(this);
+	const AKopState* State = AKopState::Get(this);
+	const AMountainSide* G = State ? State->LaneFor(Side) : nullptr;
 	UCharacterMovementComponent* M = GetCharacterMovement();
-	if (G) M->MaxWalkSpeed = G->Run.WalkSpeed();
+	if (G) M->MaxWalkSpeed = State->Locked() ? 0.f : G->Run.WalkSpeed();
 	SwingT += Dt;
-	if (HasAuthority() && GetActorLocation().Z < -180) SetActorLocation(FVector(100,0,100));
+	if (HasAuthority() && GetActorLocation().Z < -180) SetActorLocation(Mountain::WorldPoint(FVector(100,0,100),Side));
 	if (GetNetMode() == NM_DedicatedServer) return;
 	if (!bBuilt && ColorIx >= 0) BuildBody();
 	BuildPick();
@@ -344,5 +355,5 @@ void AKopChar::Tick(float Dt)
 		Body->SetRelativeLocation(FVector(0, 0, -82 + FMath::Abs(Wk) * 5));
 		Body->SetRelativeRotation(FRotator(0, 0, Wk * 4));
 	}
-	if (IsLocallyControlled()) LocalTick(Dt);
+	if (IsLocallyControlled() && G && !State->Locked()) LocalTick(Dt);
 }

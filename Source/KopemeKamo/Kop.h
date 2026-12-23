@@ -10,6 +10,7 @@
 #include "Engine/GameInstance.h"
 #include "Kit.h"
 #include "Mountain.h"
+#include "Fleet.h"
 #include "Kop.generated.h"
 
 class UBoxComponent; class USphereComponent; class UProceduralMeshComponent; class UCameraComponent;
@@ -27,6 +28,12 @@ struct FMountainSeam
 };
 namespace Mountain
 {
+	// The same transform maps world to local and local to world for the west lane.
+	inline FVector WorldPoint(FVector P, int Side)
+	{
+		return Side ? FVector(2*Counter-P.X,-P.Y,P.Z) : P;
+	}
+	inline const FLinearColor FleetColors[] = { {1.f,.57f,.035f}, {.035f,.88f,.63f}, {.56f,.29f,1.f}, {1.f,.37f,.12f}, {.10f,.70f,1.f}, {.58f,.96f,.12f}, {1.f,.25f,.58f}, {1.f,.085f,.06f} };
 	inline const FMountainSeam Seams[] = {
 		{100, 20, TEXT("Měděná žíla"), {.94f,.31f,.09f}},
 		{10000, 100, TEXT("Malachit"), {.07f,.88f,.48f}},
@@ -59,6 +66,7 @@ struct FMountainRun
 	UPROPERTY() TArray<int32> Levels;
 	UPROPERTY() TArray<FMountainClod> Dirt;
 
+	UPROPERTY() FRobotFleet Fleet;
 	UPROPERTY() int32 Drill = 0;
 	UPROPERTY() int32 Cart = 0;
 	UPROPERTY() bool bDrillPaused = false;
@@ -93,9 +101,10 @@ struct FMountainRun
 	float WalkSpeed() const;
 	void GainXP(int Amount);
 	bool Learn(int index);
-	void NextMountain();
-	bool Valid() const
+	void NextMountain(bool bPrestige);
+	bool Valid(int32 StableOwner = 0) const
 	{
+		if (!Fleet.Valid()) return false;
 		if (Levels.Num() != 4 || Dug < 0 || Dug > Mountain::Goal || Escapes < 0 || Cash < 0 || Cash > MAX_int64 / 2) return false;
 		if (Sold < 0 || Sold > Dug || VeinSequence < 0 || VeinSequence > Dug) return false;
 		if (OrderIndex < 0 || OrderProgress < 0 || OrderProgress >= OrderGoal()) return false;
@@ -108,9 +117,9 @@ struct FMountainRun
 		for (const FMountainClod& D : Dirt)
 		{
 			if (D.Value <= 0 || D.Value > 3 * Mountain::Goal || D.Pos.ContainsNaN()) return false;
-			if (D.Carrier != -1 && D.Carrier != 0 && D.Carrier != Mountain::HaulerId) return false;
+			if (D.Carrier != -1 && D.Carrier != StableOwner && D.Carrier != Mountain::HaulerId) return false;
 		}
-		return Bag(Mountain::HaulerId) <= CartCapacity() && Bag(0) <= Capacity();
+		return Bag(Mountain::HaulerId) <= CartCapacity() && Bag(StableOwner) <= Capacity();
 	}
 	int64 Power() const { return PowerAt(Levels[0]); }
 	int Capacity() const;
@@ -124,6 +133,17 @@ UCLASS() class UKopSave : public USaveGame
 	GENERATED_BODY()
 public:
 	UPROPERTY() FMountainRun Run;
+	UPROPERTY() FMountainRun WestRun;
+	UPROPERTY() FVector EastSpawn = FVector(-95,0,100);
+	UPROPERTY() FVector WestSpawn = FVector(-95,0,100);
+	UPROPERTY() FVector WestCart = FVector(-190,100,0);
+	UPROPERTY() bool bWestReturning = false;
+	UPROPERTY() bool bRace = false;
+	UPROPERTY() int32 Winner = -1;
+	UPROPERTY() int32 EastWins = 0;
+	UPROPERTY() int32 WestWins = 0;
+	UPROPERTY() int32 RaceSeconds = 0;
+	UPROPERTY() int32 BestSeconds = 0;
 	UPROPERTY() int64 Revision = 0;
 	UPROPERTY() FVector CartPos = FVector(-190,100,0);
 	UPROPERTY() bool bReturning = false;
@@ -139,6 +159,7 @@ public:
 	UPROPERTY() UKopSave* PendingSave = nullptr;
 	int64 LastRevision = 0;
 	int32 NextSlot = 0;
+	bool bDuelSlot = false;
 	bool bLan = false;    // hostovat bez Steamu, jen pro stejnou sit
 	virtual void Shutdown() override;
 	bool SteamReady() const;
@@ -146,10 +167,10 @@ public:
 	static bool ReadCode(const FString& In, uint64& SteamId);
 	static FString MakeCode(uint64 SteamId);
 	void UseSteamDriver(bool bSteam);
-	void Host(bool bContinue);
+	void Host(bool bContinue, bool bDuel = false);
 	void Join(const FString& IP);
 	void SavePrefs();
-	static bool HasSave();
+	static bool HasSave(bool bDuel = false);
 };
 
 UCLASS() class AKopFx : public AActor
@@ -167,11 +188,24 @@ public:
 	bool bPuff = false;
 };
 
-UCLASS() class AKopState : public AGameStateBase
+UCLASS() class AMountainSide : public AActor
 {
 	GENERATED_BODY()
 public:
-	AKopState();
+	AMountainSide();
+	UPROPERTY(Replicated) int32 Lane = 0;
+	UPROPERTY() TArray<UProceduralMeshComponent*> FleetBodies;
+	UPROPERTY() TArray<UProceduralMeshComponent*> FleetTools;
+	int32 VisualEpoch = -1;
+	void BuildFleet();
+	void AnimateFleet(float Dt);
+	void SimulateFleet(float Dt);
+	void FleetCommand(int32 Action, class AKopPC* PC);
+	int64 Settle(int32 Count, int32 Gold, int64 Total, bool bCart);
+	void RestartShift(bool bPrestige);
+	float FleetClock = 0;
+	float FleetFx = 0;
+	int32 NextMiner = 0;
 	virtual void Tick(float Dt) override;
 	UPROPERTY(Replicated) FVector CartPos = FVector(-190,100,0);
 	UPROPERTY() UProceduralMeshComponent* Digger = nullptr;
@@ -181,7 +215,7 @@ public:
 	void BuildBots();
 	void AnimateBots(float Dt);
 	void WorkBots(float Dt);
-	void Excavate(FVector Hit, bool bRobot);
+	void Excavate(FVector Hit, bool bRobot, int64 Power = 0, bool bGoldCharge = false, bool bBlast = false);
 	int64 Sell(int32 OwnerId);
 	void Award(int32 Amount);
 	void RecordSale(int Count, int Gold, bool bCart);
@@ -202,10 +236,41 @@ public:
 	virtual void BeginPlay() override;
 	UFUNCTION() void Refresh();
 	void Changed();
-	static AKopState* Get(const UObject* C);
 	UFUNCTION(NetMulticast, Reliable) void MultiToast(const FString& Msg, uint8 Tone);
 	UFUNCTION(NetMulticast, Unreliable) void MultiSfx(FName Snd, FVector_NetQuantize Loc, float Vol, float Pitch);
 	UFUNCTION(NetMulticast, Unreliable) void MultiDebris(FVector_NetQuantize Loc, FLinearColor Col, uint8 Count, float Size);
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+};
+
+UCLASS() class AKopState : public AGameStateBase
+{
+	GENERATED_BODY()
+public:
+	static AKopState* Get(const UObject* C);
+	UPROPERTY(Replicated) AMountainSide* East = nullptr;
+	UPROPERTY(Replicated) AMountainSide* West = nullptr;
+	UPROPERTY(Replicated) bool bRace = false;
+	UPROPERTY(Replicated) int32 Winner = -1;
+	UPROPERTY(Replicated) int32 Votes = 0;
+	float VoteUntil = 0;
+	UPROPERTY(Replicated) int32 StartIn = 0; // -1 waiting for both clients, 3..1 countdown
+	float LaunchAt = 0;
+	void UpdateStart();
+	bool Locked() const { return StartIn != 0; }
+	UPROPERTY(Replicated) int32 EastWins = 0;
+	UPROPERTY(Replicated) int32 WestWins = 0;
+	UPROPERTY(Replicated) int32 RaceSeconds = 0;
+	UPROPERTY(Replicated) int32 BestSeconds = 0;
+	float RaceFraction = 0;
+	AMountainSide* LaneFor(int Team) const { return Team ? West : East; }
+	const FMountainRun& ForSide(int Team) const;
+	const FMountainRun& Other(int Team) const { return ForSide(1-Team); }
+	bool Returning(int Team) const { return LaneFor(Team) && LaneFor(Team)->bReturning; }
+	bool AugerRunning(int Team) const { return LaneFor(Team) && LaneFor(Team)->bAugerRunning; }
+	void Vote(AKopChar* Player);
+	void FinishRace();
+	void RestartRace(bool bPrestige);
+	UFUNCTION(NetMulticast,Reliable) void MultiToast(const FString& Msg,uint8 Tone);
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 };
 
@@ -217,10 +282,13 @@ public:
 	bool bMenu = false;
 	float SaveT = 0;
 	int32 NextColor = 1;
+	FVector DuelSpawn[2] = { FVector(-95,0,100), FVector(-95,0,100) };
+	void Remember(AKopChar* Player);
 	static AKopGameMode* Get(const UObject* C);
 	bool Save();
 	virtual void InitGameState() override;
 	virtual void RestartPlayer(AController* C) override;
+	virtual void Logout(AController* C) override;
 	virtual FString InitNewPlayer(APlayerController* PC, const FUniqueNetIdRepl& Id, const FString& Options, const FString& Portal) override;
 	virtual void PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& Id, FString& Error) override;
 	virtual void Tick(float Dt) override;
@@ -231,6 +299,7 @@ UCLASS() class AKopChar : public ACharacter
 	GENERATED_BODY()
 public:
 	AKopChar();
+	UPROPERTY(Replicated) int32 Side = 0;
 	UPROPERTY() UCameraComponent* Cam;
 	UPROPERTY() USceneComponent* Head;
 	UPROPERTY() USceneComponent* Hand;     // ruka v prvni osobe
@@ -269,8 +338,13 @@ UCLASS() class AKopPC : public APlayerController
 	GENERATED_BODY()
 public:
 	AKopPC();
+	bool bFleet = false;
+	int32 FleetRow = 0;
 	bool bTalents = false;
 	bool bLeaving = false;
+	bool bReadySent = false;
+	bool bRaceReady = false;
+	UFUNCTION(Server,Reliable) void ServerReadyForRace();
 	TSharedPtr<SWidget> Menu;
 	int32 MenuKind = 0; // 2 pauza, 3 hlavni menu
 	AKopChar* Ch() const { return Cast<AKopChar>(GetPawn()); }
@@ -298,6 +372,7 @@ UCLASS() class AKopHUD : public AHUD
 public:
 	TArray<FToast> Toasts;
 	virtual void DrawHUD() override;
+	void DrawFleet(const FMountainRun& R, AKopPC* PC);
 	static AKopHUD* Get(const UObject* C);
 	void Toast(const FString& M, uint8 Tone);
 private:

@@ -41,10 +41,11 @@ void AKopPC::BotTick(float Dt)
 	AKopState* G = AKopState::Get(this);
 	AKopChar* C = Ch();
 	if (!C || !G || C->ColorIx < 0) return;
-	const FMountainRun& R = G->Run;
+	const FMountainRun& R = G->ForSide(0);
 	if (BotStep == 0)
 	{
 		if (bHost && G->PlayerArray.Num()<2) return;
+		if (bHost) C->SetActorLocation(FVector(180,0,100));
 		Shot(TEXT("spoon"));
 		BotStep = 1;
 		BotT = 0;

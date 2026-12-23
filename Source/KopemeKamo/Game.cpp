@@ -16,7 +16,11 @@
 
 IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, KopemeKamo, "KopemeKamo");
 
-static const TCHAR* MountainSlots[] = { TEXT("Hora_v1"), TEXT("Hora_v1_recovery") };
+static const TCHAR* MountainSlot(bool bDuel, int Index)
+{
+	if (bDuel) return Index ? TEXT("Duel_v1_recovery") : TEXT("Duel_v1");
+	return Index ? TEXT("Hora_v1_recovery") : TEXT("Hora_v1");
+}
 
 void UKopGameInstance::Init()
 {
@@ -113,15 +117,16 @@ void UKopGameInstance::UseSteamDriver(bool bSteam)
 		if (D.DefName == NAME_GameNetDriver) D.DriverClassName = bSteam ? FName(TEXT("/Script/SteamSockets.SteamSocketsNetDriver")) : FName(TEXT("/Script/OnlineSubsystemUtils.IpNetDriver"));
 }
 
-bool UKopGameInstance::HasSave()
+bool UKopGameInstance::HasSave(bool bDuel)
 {
-	for (const TCHAR* Slot : MountainSlots)
-		if (UGameplayStatics::DoesSaveGameExist(Slot,0)) return true;
+	for (int i=0; i<2; ++i)
+		if (UGameplayStatics::DoesSaveGameExist(MountainSlot(bDuel,i),0)) return true;
 	return false;
 }
 
-void UKopGameInstance::Host(bool bContinue)
+void UKopGameInstance::Host(bool bContinue, bool bDuel)
 {
+	bDuelSlot = bDuel;
 	NetError.Reset();
 	// Select the latest valid snapshot before leaving the menu. A failed
 	// Continue must never travel into a fresh world and overwrite the save.
@@ -130,9 +135,10 @@ void UKopGameInstance::Host(bool bContinue)
 	NextSlot = 0;
 	for (int32 i=0; i<2; ++i)
 	{
-		if (!UGameplayStatics::DoesSaveGameExist(MountainSlots[i],0)) continue;
-		UKopSave* File = Cast<UKopSave>(UGameplayStatics::LoadGameFromSlot(MountainSlots[i],0));
-		if (!File || !File->Run.Valid() || File->CartPos.ContainsNaN() ||
+		if (!UGameplayStatics::DoesSaveGameExist(MountainSlot(bDuelSlot,i),0)) continue;
+		UKopSave* File = Cast<UKopSave>(UGameplayStatics::LoadGameFromSlot(MountainSlot(bDuelSlot,i),0));
+		if (!File || !File->Run.Valid() || !File->WestRun.Valid(bDuelSlot ? 1 : 0) ||
+			File->EastSpawn.ContainsNaN() || File->WestSpawn.ContainsNaN() || File->CartPos.ContainsNaN() || File->WestCart.ContainsNaN() ||
 			File->Revision < 0 || File->Revision >= MAX_int64-1) continue;
 		if (PendingSave && File->Revision <= LastRevision) continue;
 		PendingSave = File;
@@ -175,23 +181,28 @@ void UKopGameInstance::Join(const FString& IP)
 // ------------------------------------------------------------------ stav
 AKopState* AKopState::Get(const UObject* C) { return C && C->GetWorld() ? C->GetWorld()->GetGameState<AKopState>() : nullptr; }
 
-void AKopState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+void AMountainSide::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-	DOREPLIFETIME(AKopState, Run);
-	DOREPLIFETIME(AKopState, CartPos);
-	DOREPLIFETIME(AKopState, bReturning);
+	DOREPLIFETIME(AMountainSide, Lane);
+	DOREPLIFETIME(AMountainSide, Run);
+	DOREPLIFETIME(AMountainSide, CartPos);
+	DOREPLIFETIME(AMountainSide, bReturning);
 }
 
-void AKopState::Changed()
+void AMountainSide::Changed()
 {
 	Refresh();
 	ForceNetUpdate();
 }
 
-void AKopState::MultiToast_Implementation(const FString& Msg, uint8 Tone) { if (AKopHUD* H = AKopHUD::Get(this)) H->Toast(Msg, Tone); }
-void AKopState::MultiSfx_Implementation(FName Snd, FVector_NetQuantize Loc, float Vol, float Pitch) { Kop::Sfx(this, *Snd.ToString(), Loc, Vol, Pitch); }
-void AKopState::MultiDebris_Implementation(FVector_NetQuantize Loc, FLinearColor Col, uint8 Count, float Size) { Kop::Debris(GetWorld(), Loc, Col, Count, Size, 260); Kop::Puff(GetWorld(), Loc, Col * 1.6f, 1, .35f, .6f); }
+void AMountainSide::MultiToast_Implementation(const FString& Msg, uint8 Tone) {
+	AKopPC* PC = Cast<AKopPC>(GetWorld()->GetFirstPlayerController());
+	if (PC && PC->Ch() && PC->Ch()->Side == Lane)
+		if (AKopHUD* H = AKopHUD::Get(this)) H->Toast(Msg,Tone);
+}
+void AMountainSide::MultiSfx_Implementation(FName Snd, FVector_NetQuantize Loc, float Vol, float Pitch) { Kop::Sfx(this, *Snd.ToString(), Mountain::WorldPoint(Loc,Lane), Vol, Pitch); }
+void AMountainSide::MultiDebris_Implementation(FVector_NetQuantize Loc, FLinearColor Col, uint8 Count, float Size) { const FVector P = Mountain::WorldPoint(Loc,Lane); Kop::Debris(GetWorld(), P, Col, Count, Size, 260); Kop::Puff(GetWorld(), P, Col * 1.6f, 1, .35f, .6f); }
 
 AKopGameMode::AKopGameMode()
 {
@@ -217,39 +228,114 @@ void AKopGameMode::InitGameState()
 	Super::InitGameState();
 	bMenu = GetWorld()->GetMapName().Contains(TEXT("Menu"));
 	UKopGameInstance* GI = GetGameInstance<UKopGameInstance>();
+	AKopState* G = GetGameState<AKopState>();
+	for (int32 Lane=0; Lane<2; ++Lane)
+	{
+		AMountainSide* M = GetWorld()->SpawnActor<AMountainSide>(
+			Mountain::WorldPoint(FVector::ZeroVector,Lane), FRotator(0,Lane ? 180 : 0,0));
+		M->Lane = Lane;
+		if (Lane) G->West = M; else G->East = M;
+	}
 	if (!bMenu && GI && GI->PendingSave)
 	{
-		AKopState* G = GetGameState<AKopState>();
-		G->Run = GI->PendingSave->Run;
-		G->CartPos = GI->PendingSave->CartPos;
-		G->bReturning = GI->PendingSave->bReturning;
+		const UKopSave* File = GI->PendingSave;
+		G->East->Run = File->Run;
+		G->East->CartPos = File->CartPos;
+		G->East->bReturning = File->bReturning;
+		G->West->Run = File->WestRun;
+		G->West->CartPos = File->WestCart;
+		G->West->bReturning = File->bWestReturning;
+		G->bRace = File->bRace;
+		G->Winner = File->Winner;
+		G->EastWins = File->EastWins;
+		G->WestWins = File->WestWins;
+		G->RaceSeconds = File->RaceSeconds;
+		G->BestSeconds = File->BestSeconds;
+		DuelSpawn[0] = File->EastSpawn;
+		DuelSpawn[1] = File->WestSpawn;
 		GI->PendingSave = nullptr;
+	}
+	if (!bMenu && GI && GI->bDuelSlot)
+	{
+		G->bRace = true;
+		G->StartIn = -1;
 	}
 }
 
 void AKopGameMode::RestartPlayer(AController* C)
 {
 	if (bMenu || !C) return;
-	const int32 Ix = C->IsLocalController() ? 0 : NextColor++;
-	APawn* P = SpawnDefaultPawnAtTransform(C, FTransform(FRotator::ZeroRotator, FVector(180, (Ix % 4 == 3 ? -95 : (Ix % 4) * 95), 100)));
+	AKopState* G = GetGameState<AKopState>();
+	int TeamSize[2] = {};
+	for (TActorIterator<AKopChar> It(GetWorld()); It; ++It)
+		if (It->GetController()) ++TeamSize[It->Side];
+	const bool bDuel = GetGameInstance<UKopGameInstance>()->bDuelSlot;
+	const int Team = C->IsLocalController() || (!bDuel && TeamSize[0] < TeamSize[1]) ? 0 : 1;
+	const int32 Ix = bDuel ? Team : (C->IsLocalController() ? 0 : NextColor++);
+	const FRotator Facing(0,Team ? 180 : 0,0);
+	const FVector Start = Mountain::WorldPoint(bDuel ? DuelSpawn[Team] : FVector(-95, TeamSize[Team]*96,100),Team);
+	APawn* P = SpawnDefaultPawnAtTransform(C,FTransform(Facing,Start));
 	if (!P) return;
-	if (AKopChar* K = Cast<AKopChar>(P)) K->ColorIx = Ix;
+	if (AKopChar* K = Cast<AKopChar>(P)) { K->ColorIx = Ix; K->Side = Team; }
 	C->SetPawn(P);
-	FinishRestartPlayer(C, FRotator::ZeroRotator);
+	FinishRestartPlayer(C,Facing);
 	if (AKopChar* K = Cast<AKopChar>(P)) K->OnRep_Color();
-	if (Ix > 0 && C->PlayerState) GetGameState<AKopState>()->MultiToast(FString::Printf(TEXT("%s se přidal!"), *C->PlayerState->GetPlayerName()), 1);
+	if (Team && !G->bRace)
+	{
+		G->bRace = true;
+		G->MultiToast(TEXT("Závod! Kdo první vyjde ze svého tunelu, vyhrává."),1);
+	}
+	if (AKopPC* PC = Cast<AKopPC>(C))
+		PC->ClientToast(Team ? TEXT("Západ  /  oranžový tunel") : TEXT("Východ  /  modrý tunel"),1);
+}
+
+void AKopGameMode::Remember(AKopChar* Player)
+{
+	if (!Player || !GetGameInstance<UKopGameInstance>()->bDuelSlot) return;
+	const int Team = Player->Side;
+	const FVector Local = Mountain::WorldPoint(Player->GetActorLocation(),Team);
+	// A return from the rival tunnel or from on top of the scale starts beside the depot.
+	DuelSpawn[Team] = FVector(FMath::Clamp(Local.X,-145.,4460.), FMath::Clamp(Local.Y,-230.,230.),100);
+}
+
+void AKopGameMode::Logout(AController* C)
+{
+	if (AKopState* G = GetGameState<AKopState>())
+	{
+		G->Votes = 0;
+		const UKopGameInstance* GI = GetGameInstance<UKopGameInstance>();
+		if (GI && GI->bDuelSlot) G->StartIn = -1;
+	}
+	Super::Logout(C);
 }
 
 void AKopGameMode::PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& Id, FString& Error)
 {
 	// jeden muze mit zapnuty Steam a druhy ne (hra po Wi-Fi), proto tady typ uctu nekontroluju
 	Error = GameSession->ApproveLogin(Options);
+	const UKopGameInstance* GI = GetGameInstance<UKopGameInstance>();
+	if (GI && GI->bDuelSlot && GetNumPlayers() >= 2) Error = TEXT("Závod už má oba hráče.");
 }
 
 void AKopGameMode::Tick(float Dt)
 {
 	Super::Tick(Dt);
-	if (!bMenu && (SaveT += Dt) >= 30) Save();
+	if (bMenu) return;
+	if (AKopState* G = GetGameState<AKopState>())
+	{
+		if (G->Locked()) G->UpdateStart();
+		if (G->bRace && !G->Locked())
+		{
+			if (G->Winner < 0 && (G->RaceFraction += Dt) >= 1.f)
+			{
+				const int Seconds = int(G->RaceFraction);
+				G->RaceSeconds += Seconds;
+				G->RaceFraction -= Seconds;
+			}
+			G->FinishRace();
+		}
+	}
+	if ((SaveT += Dt) >= 30) Save();
 }
 
 bool AKopGameMode::Save()
@@ -258,16 +344,33 @@ bool AKopGameMode::Save()
 	if (bMenu || FParse::Param(FCommandLine::Get(), TEXT("KopNoSave"))) return true;
 	AKopState* G = GetGameState<AKopState>();
 	UKopGameInstance* GI = GetGameInstance<UKopGameInstance>();
-	if (!G || !GI) return false;
+	if (!G || !GI || !IsValid(G->East) || !IsValid(G->West)) return false;
 	UKopSave* File = NewObject<UKopSave>();
-	File->Run = G->Run;
 	File->Revision = GI->LastRevision+1;
-	File->CartPos = G->CartPos;
-	File->bReturning = G->bReturning;
-	// Only the host and the cart have stable identities across sessions.
-	for (FMountainClod& D : File->Run.Dirt)
-		if (D.Carrier > 0 && D.Carrier != Mountain::HaulerId) D.Carrier = -1;
-	if (!File->Run.Valid() || !UGameplayStatics::SaveGameToSlot(File,MountainSlots[GI->NextSlot],0))
+	File->Run = G->East->Run;
+	File->CartPos = G->East->CartPos;
+	File->bReturning = G->East->bReturning;
+	File->WestRun = G->West->Run;
+	File->WestCart = G->West->CartPos;
+	File->bWestReturning = G->West->bReturning;
+	File->bRace = G->bRace;
+	File->Winner = G->Winner;
+	File->EastWins = G->EastWins;
+	File->WestWins = G->WestWins;
+	File->RaceSeconds = G->RaceSeconds;
+	File->BestSeconds = G->BestSeconds;
+	if (GI->bDuelSlot)
+	{
+		for (TActorIterator<AKopChar> It(GetWorld()); It; ++It)
+			if (It->GetController()) Remember(*It);
+		File->EastSpawn = DuelSpawn[0];
+		File->WestSpawn = DuelSpawn[1];
+	}
+	// In the duel the guest owns a permanent lane. Public co-op guest IDs are temporary.
+	for (FMountainRun* R : {&File->Run,&File->WestRun})
+		for (FMountainClod& D : R->Dirt)
+			if (D.Carrier > 0 && D.Carrier != Mountain::HaulerId && !GI->bDuelSlot) D.Carrier = -1;
+	if (!File->Run.Valid() || !File->WestRun.Valid(GI->bDuelSlot ? 1 : 0) || !UGameplayStatics::SaveGameToSlot(File,MountainSlot(GI->bDuelSlot,GI->NextSlot),0))
 	{
 		G->MultiToast(TEXT("Uložení se nezdařilo. Zkus to znovu."),2);
 		return false;

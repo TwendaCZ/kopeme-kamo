@@ -31,8 +31,9 @@ bool AKopChar::AtCounter() const
 bool AKopChar::DigTarget(const FMountainRun& Run, FVector& Hit) const
 {
 	if (Run.Outside() || Run.Dirt.Num() >= Mountain::MaxLoose || Run.Bag(-1) >= Mountain::GroundLimit) return false;
-	const FVector Eye = GetActorLocation() + FVector(0,0,60);
-	const FVector Aim = GetBaseAimRotation().Vector();
+	const FVector Eye = Mountain::WorldPoint(GetActorLocation(),Side) + FVector(0,0,60);
+	FVector Aim = GetBaseAimRotation().Vector();
+	if (Side) { Aim.X = -Aim.X; Aim.Y = -Aim.Y; }
 	if (Aim.X < .35) return false;
 	const double Reach = (Mountain::Face(Run.Dug) - Eye.X) / Aim.X;
 	Hit = Eye + Aim * Reach;
@@ -54,11 +55,17 @@ bool AKopChar::AimingAtVein(const FMountainRun& Run) const
 // -1 dig, 0 collect/sell, 1..4 buy, 5 next mountain, 6..9 robots, 10..15 talents, 16 park cart, 17 held pickup. Only the server mutates the run.
 void AKopChar::ServerUse_Implementation(int32 Action)
 {
-	AKopState* G = AKopState::Get(this);
+	AKopState* State = AKopState::Get(this);
+	AMountainSide* G = State ? State->LaneFor(Side) : nullptr;
 	AKopPC* PC = Cast<AKopPC>(GetController());
-	if (!G || !PC || ColorIx < 0) return;
+	if (!G || !PC || ColorIx < 0 || State->Locked()) return;
 	FMountainRun& R = G->Run;
-	const FVector P = GetActorLocation();
+	const FVector P = Mountain::WorldPoint(GetActorLocation(),Side);
+	if (Action >= 20)
+	{
+		G->FleetCommand(Action,PC);
+		return;
+	}
 	if (Action == -1)
 	{
 		const float Now = GetWorld()->GetTimeSeconds();
@@ -87,20 +94,10 @@ void AKopChar::ServerUse_Implementation(int32 Action)
 		if (!Mountain::Buy(Action-1, Level, R.Cash)) { PC->ClientToast(TEXT("Na tohle vylepšení zatím nemáš."), 2); return; }
 		G->MultiSfx(TEXT("S_Buy"), P, 1, 1);
 	}
-	else if (Action == 5 && R.Outside() && P.X >= Mountain::Exit && PC->IsLocalController())
+	else if (Action == 5)
 	{
-		if (R.Dirt.Num()) { PC->ClientToast(TEXT("Nejdřív prodejte všechnu hlínu."), 2); return; }
-		R.NextMountain();
-		G->CartPos = FVector(-190,100,0);
-		G->DrillTimer = G->GatherTimer = G->WaitTimer = 0;
-		G->bReturning = false;
-		int i = 0;
-		for (TActorIterator<AKopChar> It(GetWorld()); It; ++It)
-		{
-			It->SetActorLocation(FVector(180, (i++ - 1)*95, 100));
-			if (AController* C = It->GetController()) C->ClientSetRotation(FRotator::ZeroRotator);
-		}
-		G->MultiToast(TEXT("Další hora! Trvalý bonus +25 % k síle."), 1);
+		State->Vote(this);
+		return;
 	}
 	else if ((Action == 6 || Action == 7) && AtCounter())
 	{
