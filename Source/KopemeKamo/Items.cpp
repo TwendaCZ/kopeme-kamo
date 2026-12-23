@@ -12,8 +12,13 @@ int FMountainRun::Nearest(FVector P) const
 	double Range = 235;
 	for (int i = 0; i < Dirt.Num(); ++i)
 	{
-		const double Dist = FVector::Dist2D(P, Dirt[i].Pos);
-		if (Dirt[i].Carrier < 0 && Dist < Range) { Best = i; Range = Dist; }
+		const FMountainClod& D = Dirt[i];
+		if (D.Carrier != -1) continue;
+		const double Dist = FVector::Dist2D(P,D.Pos);
+		if (Dist >= 235.) continue;
+		// Prefer a nearby nugget when normal dirt would bury it in a pile.
+		const double Score = Dist - (D.bGold ? 70. : 0.);
+		if (Score < Range) { Best = i; Range = Score; }
 	}
 	return Best;
 }
@@ -23,18 +28,30 @@ bool AKopChar::AtCounter() const
 	return FVector::Dist2D(GetActorLocation(), FVector(Mountain::Counter,0,0)) < 195;
 }
 
-bool AKopChar::CanDig(const FMountainRun& Run) const
+bool AKopChar::DigTarget(const FMountainRun& Run, FVector& Hit) const
 {
-	if (Run.Outside() || Run.Bag(-1) >= Mountain::GroundLimit || Run.Dirt.Num() >= Mountain::MaxLoose) return false;
+	if (Run.Outside() || Run.Dirt.Num() >= Mountain::MaxLoose || Run.Bag(-1) >= Mountain::GroundLimit) return false;
 	const FVector Eye = GetActorLocation() + FVector(0,0,60);
 	const FVector Aim = GetBaseAimRotation().Vector();
 	if (Aim.X < .35) return false;
 	const double Reach = (Mountain::Face(Run.Dug) - Eye.X) / Aim.X;
-	const FVector Hit = Eye + Aim * Reach;
+	Hit = Eye + Aim * Reach;
 	return Reach > 0 && Reach <= 275 && FMath::Abs(Hit.Y) < 280 && Hit.Z > 0 && Hit.Z < 320;
 }
 
-// -1 dig, 0 collect/sell, 1..4 buy, 5 next mountain, 6..9 robots, 10..15 talents. Only the server mutates the run.
+bool AKopChar::CanDig(const FMountainRun& Run) const
+{
+	FVector Hit;
+	return DigTarget(Run,Hit);
+}
+
+bool AKopChar::AimingAtVein(const FMountainRun& Run) const
+{
+	FVector Hit;
+	return DigTarget(Run,Hit) && Run.HitsVein(Hit);
+}
+
+// -1 dig, 0 collect/sell, 1..4 buy, 5 next mountain, 6..9 robots, 10..15 talents, 16 park cart, 17 held pickup. Only the server mutates the run.
 void AKopChar::ServerUse_Implementation(int32 Action)
 {
 	AKopState* G = AKopState::Get(this);
@@ -45,11 +62,9 @@ void AKopChar::ServerUse_Implementation(int32 Action)
 	if (Action == -1)
 	{
 		const float Now = GetWorld()->GetTimeSeconds();
-		if (!CanDig(R) || Now - SrvSwing < R.SwingDelay() * .91f) return;
+		FVector Hit;
+		if (Now - SrvSwing < R.SwingDelay() * .91f || !DigTarget(R,Hit)) return;
 		SrvSwing = Now;
-		const FVector Aim = GetBaseAimRotation().Vector();
-		const double X = Mountain::Face(R.Dug);
-		const FVector Hit = P + FVector(0,0,60) + Aim * ((X-P.X)/Aim.X);
 		MultiSwing();
 		G->Excavate(Hit,false);
 	}
@@ -59,7 +74,7 @@ void AKopChar::ServerUse_Implementation(int32 Action)
 		if (!Total) return;
 		PC->ClientToast(FString::Printf(TEXT("+%lld Kč za hlínu"), Total), 1);
 	}
-	else if (Action == 0)
+	else if (Action == 0 || (Action == 17 && !AtCounter()))
 	{
 		const int i = R.Nearest(P);
 		if (i < 0) return;
@@ -109,6 +124,13 @@ void AKopChar::ServerUse_Implementation(int32 Action)
 		PC->ClientToast(TEXT("Vozík míří k výkupu."),1);
 		return;
 	}
+	else if (Action == 16 && R.Cart)
+	{
+		R.bCartParked = !R.bCartParked;
+		G->bReturning = R.bCartParked || R.Bag(Mountain::HaulerId) > 0;
+		G->MultiToast(R.bCartParked ? TEXT("Vozík se vrátí k výkupu a zaparkuje.") :
+			TEXT("Vozík zase sbírá hlínu."),1);
+	}
 	else if (Action >= 10 && Action <= 15)
 	{
 		if (!R.Learn(Action-10)) { PC->ClientToast(TEXT("Tento talent teď nelze vylepšit."),2); return; }
@@ -116,7 +138,7 @@ void AKopChar::ServerUse_Implementation(int32 Action)
 	}
 	else return;
 	G->Changed();
-	if ((Action > 0 && Action != 8) || (Action == -1 && R.Outside()))
+	if ((Action > 0 && Action <= 16 && Action != 8) || (Action == -1 && R.Outside()))
 	{
 		if (AKopGameMode* GM = AKopGameMode::Get(this)) GM->Save();
 	}

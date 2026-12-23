@@ -16,7 +16,7 @@
 
 IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, KopemeKamo, "KopemeKamo");
 
-static const TCHAR* SaveSlot = TEXT("Hora_v1");
+static const TCHAR* MountainSlots[] = { TEXT("Hora_v1"), TEXT("Hora_v1_recovery") };
 
 void UKopGameInstance::Init()
 {
@@ -113,12 +113,39 @@ void UKopGameInstance::UseSteamDriver(bool bSteam)
 		if (D.DefName == NAME_GameNetDriver) D.DriverClassName = bSteam ? FName(TEXT("/Script/SteamSockets.SteamSocketsNetDriver")) : FName(TEXT("/Script/OnlineSubsystemUtils.IpNetDriver"));
 }
 
-bool UKopGameInstance::HasSave() { return UGameplayStatics::DoesSaveGameExist(SaveSlot, 0); }
+bool UKopGameInstance::HasSave()
+{
+	for (const TCHAR* Slot : MountainSlots)
+		if (UGameplayStatics::DoesSaveGameExist(Slot,0)) return true;
+	return false;
+}
 
 void UKopGameInstance::Host(bool bContinue)
 {
-	bLoad = bContinue;
 	NetError.Reset();
+	// Select the latest valid snapshot before leaving the menu. A failed
+	// Continue must never travel into a fresh world and overwrite the save.
+	PendingSave = nullptr;
+	LastRevision = 0;
+	NextSlot = 0;
+	for (int32 i=0; i<2; ++i)
+	{
+		if (!UGameplayStatics::DoesSaveGameExist(MountainSlots[i],0)) continue;
+		UKopSave* File = Cast<UKopSave>(UGameplayStatics::LoadGameFromSlot(MountainSlots[i],0));
+		if (!File || !File->Run.Valid() || File->CartPos.ContainsNaN() ||
+			File->Revision < 0 || File->Revision >= MAX_int64-1) continue;
+		if (PendingSave && File->Revision <= LastRevision) continue;
+		PendingSave = File;
+		LastRevision = File->Revision;
+		NextSlot = 1-i;
+	}
+	if (!bContinue) PendingSave = nullptr;
+	else if (!PendingSave)
+	{
+		NetError = TEXT("Pozici ani zálohu se nepodařilo načíst. Oba soubory zůstaly beze změny.");
+		if (AKopPC* PC = Cast<AKopPC>(GetFirstLocalPlayerController())) PC->OpenMenu(3);
+		return;
+	}
 	SavePrefs();
 	UseSteamDriver(!bLan && SteamReady());
 	UGameplayStatics::OpenLevel(this, TEXT("/Game/Maps/Dul"), true, FString::Printf(TEXT("listen?Kopac=%s"), *UrlName(PlayerName)));
@@ -190,18 +217,20 @@ void AKopGameMode::InitGameState()
 	Super::InitGameState();
 	bMenu = GetWorld()->GetMapName().Contains(TEXT("Menu"));
 	UKopGameInstance* GI = GetGameInstance<UKopGameInstance>();
-	if (!bMenu && GI && GI->bLoad)
+	if (!bMenu && GI && GI->PendingSave)
 	{
-		UKopSave* Loaded = Cast<UKopSave>(UGameplayStatics::LoadGameFromSlot(SaveSlot, 0));
-		if (Loaded && Loaded->Run.Valid())
-			GetGameState<AKopState>()->Run = Loaded->Run;
+		AKopState* G = GetGameState<AKopState>();
+		G->Run = GI->PendingSave->Run;
+		G->CartPos = GI->PendingSave->CartPos;
+		G->bReturning = GI->PendingSave->bReturning;
+		GI->PendingSave = nullptr;
 	}
 }
 
 void AKopGameMode::RestartPlayer(AController* C)
 {
 	if (bMenu || !C) return;
-	const int32 Ix = NextColor++;
+	const int32 Ix = C->IsLocalController() ? 0 : NextColor++;
 	APawn* P = SpawnDefaultPawnAtTransform(C, FTransform(FRotator::ZeroRotator, FVector(180, (Ix % 4 == 3 ? -95 : (Ix % 4) * 95), 100)));
 	if (!P) return;
 	if (AKopChar* K = Cast<AKopChar>(P)) K->ColorIx = Ix;
@@ -223,15 +252,27 @@ void AKopGameMode::Tick(float Dt)
 	if (!bMenu && (SaveT += Dt) >= 30) Save();
 }
 
-void AKopGameMode::Save()
+bool AKopGameMode::Save()
 {
 	SaveT = 0;
+	if (bMenu || FParse::Param(FCommandLine::Get(), TEXT("KopNoSave"))) return true;
 	AKopState* G = GetGameState<AKopState>();
-	if (bMenu || !G || FParse::Param(FCommandLine::Get(), TEXT("KopNoSave"))) return;
+	UKopGameInstance* GI = GetGameInstance<UKopGameInstance>();
+	if (!G || !GI) return false;
 	UKopSave* File = NewObject<UKopSave>();
 	File->Run = G->Run;
-	// Session IDs are temporary. Return unsold loads to their original pickup spots.
-	for (FMountainClod& D : File->Run.Dirt) D.Carrier = -1;
-	if (!UGameplayStatics::SaveGameToSlot(File, SaveSlot, 0))
-		G->MultiToast(TEXT("Uložení se nezdařilo."), 2);
+	File->Revision = GI->LastRevision+1;
+	File->CartPos = G->CartPos;
+	File->bReturning = G->bReturning;
+	// Only the host and the cart have stable identities across sessions.
+	for (FMountainClod& D : File->Run.Dirt)
+		if (D.Carrier > 0 && D.Carrier != Mountain::HaulerId) D.Carrier = -1;
+	if (!File->Run.Valid() || !UGameplayStatics::SaveGameToSlot(File,MountainSlots[GI->NextSlot],0))
+	{
+		G->MultiToast(TEXT("Uložení se nezdařilo. Zkus to znovu."),2);
+		return false;
+	}
+	GI->LastRevision = File->Revision;
+	GI->NextSlot = 1-GI->NextSlot;
+	return true;
 }

@@ -45,6 +45,7 @@ struct FMountainClod
 	UPROPERTY() FVector Pos = FVector::ZeroVector;
 	UPROPERTY() int64 Value = 0;
 	UPROPERTY() int32 Carrier = -1;
+	UPROPERTY() bool bGold = false;
 };
 
 USTRUCT()
@@ -61,12 +62,26 @@ struct FMountainRun
 	UPROPERTY() int32 Drill = 0;
 	UPROPERTY() int32 Cart = 0;
 	UPROPERTY() bool bDrillPaused = false;
+	UPROPERTY() bool bCartParked = false;
+	UPROPERTY() int64 Sold = 0;
+	UPROPERTY() int64 VeinSequence = 0;
+	UPROPERTY() int32 OrderIndex = 0;
+	UPROPERTY() int32 OrderProgress = 0;
+	UPROPERTY() int64 OrderRate = 0;
 	UPROPERTY() int32 Rank = 1;
 	UPROPERTY() int32 XP = 0;
 	UPROPERTY() int32 Points = 0;
 	UPROPERTY() TArray<int32> Talents;
 
 	FMountainRun() { Levels.SetNumZeroed(4); Talents.SetNumZeroed(6); }
+	bool HasVein() const { return Sold > 0 && !Outside(); }
+	FVector VeinCenter() const;
+	bool HitsVein(FVector Hit) const;
+	bool HasOrder() const { return OrderRate > 0; }
+	FString OrderName() const;
+	int OrderGoal() const;
+	int OrderXP() const;
+	int64 OrderPay() const;
 	int NeedXP() const;
 	int CartCapacity() const;
 	int64 PowerAt(int level) const;
@@ -81,12 +96,21 @@ struct FMountainRun
 	void NextMountain();
 	bool Valid() const
 	{
-		if (Levels.Num() != 4 || Dug < 0 || Dug > Mountain::Goal || Escapes < 0 || Cash < 0 || Cash > Dug) return false;
+		if (Levels.Num() != 4 || Dug < 0 || Dug > Mountain::Goal || Escapes < 0 || Cash < 0 || Cash > MAX_int64 / 2) return false;
+		if (Sold < 0 || Sold > Dug || VeinSequence < 0 || VeinSequence > Dug) return false;
+		if (OrderIndex < 0 || OrderProgress < 0 || OrderProgress >= OrderGoal()) return false;
+		if (OrderRate < 0 || OrderRate > Mountain::Goal) return false;
 		for (int i=0; i<4; ++i) if (Levels[i]<0 || Levels[i]>Mountain::Limit(i)) return false;
 		if (Drill < 0 || Drill > 10 || Cart < 0 || Cart > 10 || Talents.Num() != 6) return false;
 		if (Rank < 1 || XP < 0 || Points < 0 || Points >= Rank) return false;
 		for (int32 T : Talents) if (T < 0 || T > 10) return false;
-		return Dirt.Num() <= Mountain::MaxLoose && Cuts.Num() <= 12;
+		if (Dirt.Num() > Mountain::MaxLoose || Cuts.Num() > 12) return false;
+		for (const FMountainClod& D : Dirt)
+		{
+			if (D.Value <= 0 || D.Value > 3 * Mountain::Goal || D.Pos.ContainsNaN()) return false;
+			if (D.Carrier != -1 && D.Carrier != 0 && D.Carrier != Mountain::HaulerId) return false;
+		}
+		return Bag(Mountain::HaulerId) <= CartCapacity() && Bag(0) <= Capacity();
 	}
 	int64 Power() const { return PowerAt(Levels[0]); }
 	int Capacity() const;
@@ -100,6 +124,9 @@ UCLASS() class UKopSave : public USaveGame
 	GENERATED_BODY()
 public:
 	UPROPERTY() FMountainRun Run;
+	UPROPERTY() int64 Revision = 0;
+	UPROPERTY() FVector CartPos = FVector(-190,100,0);
+	UPROPERTY() bool bReturning = false;
 };
 
 UCLASS() class UKopGameInstance : public UGameInstance
@@ -109,7 +136,9 @@ public:
 	virtual void Init() override;
 	UPROPERTY() USoundAttenuation* Atten = nullptr;
 	FString NetError, PlayerName, LastIP;
-	bool bLoad = false; // hostitel pokracuje v ulozene hre
+	UPROPERTY() UKopSave* PendingSave = nullptr;
+	int64 LastRevision = 0;
+	int32 NextSlot = 0;
 	bool bLan = false;    // hostovat bez Steamu, jen pro stejnou sit
 	virtual void Shutdown() override;
 	bool SteamReady() const;
@@ -155,6 +184,10 @@ public:
 	void Excavate(FVector Hit, bool bRobot);
 	int64 Sell(int32 OwnerId);
 	void Award(int32 Amount);
+	void RecordSale(int Count, int Gold, bool bCart);
+	UPROPERTY() UProceduralMeshComponent* Vein = nullptr;
+	UPROPERTY() TArray<UProceduralMeshComponent*> Nuggets;
+	int32 RenderedLayer = -1;
 	int64 RenderedDug = -1;
 	bool bAugerRunning = false;
 	UPROPERTY(Replicated) bool bReturning = false;
@@ -183,9 +216,9 @@ public:
 	AKopGameMode();
 	bool bMenu = false;
 	float SaveT = 0;
-	int32 NextColor = 0;
+	int32 NextColor = 1;
 	static AKopGameMode* Get(const UObject* C);
-	void Save();
+	bool Save();
 	virtual void InitGameState() override;
 	virtual void RestartPlayer(AController* C) override;
 	virtual FString InitNewPlayer(APlayerController* PC, const FUniqueNetIdRepl& Id, const FString& Options, const FString& Portal) override;
@@ -219,6 +252,10 @@ public:
 	void LocalTick(float Dt);
 	bool AtCounter() const;
 	bool CanDig(const FMountainRun& Run) const;
+	bool DigTarget(const FMountainRun& Run, FVector& Hit) const;
+	bool AimingAtVein(const FMountainRun& Run) const;
+	float GatherHeld = 0;
+	bool bSwingPending = false;
 	UFUNCTION() void OnRep_Color();
 	UFUNCTION(Server, Reliable) void ServerUse(int32 Action);
 	UFUNCTION(NetMulticast, Unreliable) void MultiSwing();
@@ -233,6 +270,7 @@ UCLASS() class AKopPC : public APlayerController
 public:
 	AKopPC();
 	bool bTalents = false;
+	bool bLeaving = false;
 	TSharedPtr<SWidget> Menu;
 	int32 MenuKind = 0; // 2 pauza, 3 hlavni menu
 	AKopChar* Ch() const { return Cast<AKopChar>(GetPawn()); }

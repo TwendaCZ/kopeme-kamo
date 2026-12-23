@@ -37,9 +37,14 @@ int64 AKopState::Sell(int32 OwnerId)
 	int64 Total;
 	const int Count = Run.Bag(OwnerId,&Total);
 	if (!Count) return 0;
+	int Gold = 0;
+	for (const FMountainClod& D : Run.Dirt)
+		if (D.Carrier == OwnerId && D.bGold) ++Gold;
 	Run.Dirt.RemoveAll([OwnerId](const FMountainClod& D){ return D.Carrier == OwnerId; });
 	Run.Cash += Total;
-	Award(Count * (OwnerId == Mountain::HaulerId ? 1 : 3));
+	const bool bCart = OwnerId == Mountain::HaulerId;
+	Award(Count * (bCart ? 1 : 3) + Gold * 5);
+	RecordSale(Count,Gold,bCart);
 	MultiSfx(TEXT("S_Coin"),UnloadPoint,OwnerId == Mountain::HaulerId ? .32f : .8f,1);
 	return Total;
 }
@@ -47,28 +52,32 @@ int64 AKopState::Sell(int32 OwnerId)
 void AKopState::Excavate(FVector Hit, bool bRobot)
 {
 	FMountainClod& D = Run.Dirt.AddDefaulted_GetRef();
-	D.Value = Mountain::Scoop(Run.Dug,bRobot ? Run.DrillPower() : Run.Power());
+	const int64 Volume = Mountain::Scoop(Run.Dug,bRobot ? Run.DrillPower() : Run.Power());
+	D.bGold = !bRobot && Run.HitsVein(Hit);
+	D.Value = Volume * (D.bGold ? 3 : 1);
+	if (D.bGold) ++Run.VeinSequence;
 	D.Pos = FVector(Hit.X - FMath::RandRange(38,95), FMath::Clamp(Hit.Y + FMath::RandRange(-58,58), -225., 225.), 14);
-	Run.Dug += D.Value;
+	Run.Dug += Volume;
 	Run.Cuts.Add(FVector(15 + (bRobot ? 4*Run.Drill : Run.Levels[0]), Hit.Y, Hit.Z));
 	if (Run.Cuts.Num() > 12) Run.Cuts.RemoveAt(0);
 	if (!bRobot) Award(1);
 	// A threshold can only be crossed once in each mountain, including after reload.
 	for (const FMountainSeam& Seam : Mountain::Seams)
 	{
-		if (Run.Dug - D.Value < Seam.Threshold && Run.Dug >= Seam.Threshold)
+		if (Run.Dug - Volume < Seam.Threshold && Run.Dug >= Seam.Threshold)
 		{
 			Award(Seam.Bonus);
 			MultiToast(FString::Printf(TEXT("%s   •   +%d XP"),Seam.Name,Seam.Bonus),1);
 			MultiSfx(TEXT("S_Ore"),Hit,.8f,1.1f);
 		}
 	}
-	MultiDebris(Hit - FVector(35,0,0), Kop::Wood, bRobot ? 5 : 6 + Run.Levels[0]/4, 4 + Run.Levels[0]*.12f);
+	MultiDebris(Hit - FVector(35,0,0), D.bGold ? Kop::Yellow : Kop::Wood, bRobot ? 5 : 6 + Run.Levels[0]/4, 4 + Run.Levels[0]*.12f);
 	if (Run.Outside())
 	{
 		MultiSfx(TEXT("S_Win"),Hit,1,1);
 		MultiToast(TEXT("Denní světlo! Cesta ven je volná."), 1);
 	}
+	else if (D.bGold) MultiSfx(TEXT("S_Ore"),Hit,.64f,1.22f);
 	else MultiSfx(bRobot ? TEXT("S_Machine") : TEXT("S_Dig1"), Hit, bRobot ? .22f : .7f, FMath::FRandRange(.85f,1.15f));
 }
 
@@ -89,7 +98,12 @@ void AKopState::WorkBots(float Dt)
 	}
 	if (!Run.Cart) return;
 	const int Load = Run.Bag(Mountain::HaulerId);
-	if (Load >= Run.CartCapacity()) bReturning = true;
+	if (Run.bCartParked && !Load && CartPos.Equals(UnloadPoint,1.))
+	{
+		bReturning = false;
+		return;
+	}
+	if (Run.bCartParked || Load >= Run.CartCapacity()) bReturning = true;
 	if (bReturning)
 	{
 		CartPos = FMath::VInterpConstantTo(CartPos,UnloadPoint,Dt,Run.CartSpeed());
@@ -139,7 +153,9 @@ void FMountainRun::NextMountain()
 	++Escapes;
 	Dug = Cash = 0;
 	Cart = Drill = 0;
-	bDrillPaused = false;
+	bDrillPaused = bCartParked = false;
+	Sold = VeinSequence = OrderRate = 0;
+	OrderIndex = OrderProgress = 0;
 	Cuts.Reset();
 	Dirt.Reset();
 	Levels.Init(0,4);

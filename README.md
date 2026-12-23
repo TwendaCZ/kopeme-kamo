@@ -5,7 +5,7 @@ Jsi uprostřed hory. V ruce máš lžičku. První záběr tě posune o 0,000000
 ## První výprava
 
 1. Spusť novou hru. Kopej do hnědé stěny před sebou levým tlačítkem myši.
-2. U každé hroudy stiskni E. Do prvního batohu se vejdou čtyři.
+2. U hroudy stiskni E nebo klávesu podrž a posbírej víc hroud po jedné. Do prvního batohu se vejdou čtyři.
 3. Otoč se a po kolejích dojdi k tyrkysovému pultu. Klávesou E prodej celý batoh.
 4. Za první 4 Kč si klávesou 1 kup krumpáč. Další vylepšení postupně zdražují.
 5. Až uvidíš denní světlo, vyjdi ven. Můžeš zůstat, nebo po prodeji veškeré hlíny zahájit další horu. Za každou získáš trvale dalších 25 % základní síly. Začínáš zase se lžičkou a prázdnou peněženkou.
@@ -19,9 +19,16 @@ Jsi uprostřed hory. V ruce máš lžičku. První záběr tě posune o 0,000000
 | 5 / 6 u pultu | Koupit nebo vylepšit vrtacího robota / vozík |
 | R | Pozastavit nebo zapnout vrtacího robota |
 | F | Poslat naložený vozík k výkupu i s částečným nákladem |
+| H | Po vyložení zaparkovat vozík nebo ho znovu vyslat do tunelu |
 | T, potom 1–6 | Otevřít talenty a utratit bod pro celou partu |
 | N za východem | Začít další horu, pouze hostitel |
 | Esc | Nabídka a odchod |
+
+## Zlato a zakázky
+
+Po prvním prodeji se na stěně objeví zlato. Zamiř na něj, až se u zaměřovače ukáže **×3**. Když se trefíš, vypadne zlatá hrouda. U výkupu za ni dostaneš trojnásobek běžné ceny a 5 XP navíc. Vrtací robot zlato neodkryje, ale vozík ho umí odvézt. Zlatý bod se posune až po zásahu. Nemusíš spěchat.
+
+Po prodeji čtyř hroud získá parta první zakázku na dvě zlaté hroudy. Jejich prodej se započítá i při odvozu vozíkem. U zakázky na prodej z batohu musí náklad k pultu přinést hráč. Klávesou H můžeš mezitím vozík zaparkovat. Za dokončení dostane celá parta peníze a XP. Odměna je vidět v dílně a v přehledu talentů. Zakázky jsou dobrovolné, bez časového limitu a každá hora začíná s novou sérií.
 
 ## Roboti a talenty
 
@@ -39,7 +46,7 @@ Do další hory si přeneseš úroveň, XP, volné body a všechny talenty. Vyba
 
 ## Společná hra a ukládání
 
-Hraj sám nebo pošli spoluhráči kód z nabídky přes Steam. Oba potřebujete stejnou sestavenou verzi. Peníze, vylepšení a postup sdílíte, batoh má každý vlastní. Hostitel ukládá do samostatné pozice Hora_v1. Po načtení se neprodaná hlína vrátí na místo vykopání. Původní pozice Dul zůstává oddělená.
+Hraj sám nebo pošli spoluhráči kód z nabídky přes Steam. Oba potřebujete stejnou sestavenou verzi. Peníze, vylepšení a postup sdílíte, batoh má každý vlastní. Hra střídá dvě pozice hostitele, `Hora_v1` a `Hora_v1_recovery`. Při pokračování načte nejnovější platný záznam. Pokud nejde přečíst ani jeden, zůstaneš v nabídce. Ukládá se i náklad hostitele a vozíku, neprodané hroudy spoluhráčů se po načtení vrátí na místo vykopání. Původní pozice `Dul` zůstává oddělená.
 
 Tahle větev obsahuje zdrojové soubory pro Unreal Engine 5.9. Starší vydané ZIPy novou horu neobsahují.
 

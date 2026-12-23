@@ -3,6 +3,64 @@
 #include "Components/PointLightComponent.h"
 #include "ProceduralMeshComponent.h"
 
+namespace
+{
+int32 GalleryLayer(double X)
+{
+	int32 Layer = 0;
+	for (const FMountainSeam& Seam : Mountain::Seams)
+		if (X >= Mountain::Face(Seam.Threshold)) ++Layer;
+	return Layer;
+}
+
+FLinearColor GalleryRock(int32 Layer, bool bBand)
+{
+	if (!Layer) return bBand ? FLinearColor(.47f,.24f,.105f) : FLinearColor(.34f,.15f,.065f);
+	const FLinearColor Mineral = Mountain::Seams[Layer-1].Tint;
+	return FLinearColor(.08f,.082f,.095f) + Mineral*(bBand ? .41f : .19f);
+}
+
+// Four pointed shards form a glint when viewed down the tunnel.
+void OreGlint(FKit& K, FVector P, float Size)
+{
+	K.Paint(FLinearColor(1.f,.94f,.57f),0,1);
+	for (int S : {-1,1})
+	{
+		K.Cyl(P,Size*.22f,0,Size,4,false,FVector(0,0,S));
+		K.Cyl(P,Size*.22f,0,Size*.68f,4,false,FVector(0,S,0));
+	}
+}
+
+void OreCluster(FKit& K)
+{
+	// The dark matrix anchors the tips across the full range of wall indentations.
+	K.Paint(Kop::Dark*2,.24f).Rock({15,0,0},{46,32,28},742);
+	auto Shard = [&](FVector P, FVector Direction, float Radius, float Length)
+	{
+		const FVector Axis = Direction.GetSafeNormal();
+		K.Paint(FLinearColor(1.f,.43f,.015f),.65f,.56f)
+			.Cyl(P,Radius,Radius*.84f,Length,6,false,Axis);
+		K.Paint(FLinearColor(1.f,.8f,.14f),.45f,.97f)
+			.Cyl(P+Axis*Length,Radius*.84f,0,Radius*1.35f,6,false,Axis);
+	};
+	Shard({-11,0,-6},{-1,0,.37},11,27);
+	Shard({-8,-10,-6},{-1,-.46,.13},8,25);
+	Shard({-7,10,-8},{-1,.38,.55},9,26);
+	Shard({-9,-3,-9},{-1,.17,-.41},7,22);
+	Shard({-9,-6,7},{-1,-.28,.6},6,21);
+	OreGlint(K,{-38,-17,17},9);
+	OreGlint(K,{-36,19,-12},6);
+	// Shallow relief keeps the tips close to the actual hit plane at oblique angles.
+	for (int32 I=0; I<K.V.Num(); ++I)
+	{
+		if (K.V[I].X >= 0) continue;
+		K.V[I].X *= .48;
+		FVector& N = K.N[I];
+		N = FVector(N.X/.48,N.Y,N.Z).GetSafeNormal();
+	}
+}
+}
+
 void AKopState::BeginPlay()
 {
 	Super::BeginPlay();
@@ -36,7 +94,7 @@ void AKopState::BeginPlay()
 	};
 
 	FKit K;
-	const FLinearColor Slate(.115f,.135f,.16f), Clay(.34f,.15f,.065f), Ice(.34f,.76f,1);
+	const FLinearColor Slate(.115f,.135f,.16f), Ice(.34f,.76f,1);
 	auto Solid = [&](FVector P, FVector Size, FLinearColor C)
 	{
 		Block(P,Size);
@@ -52,10 +110,13 @@ void AKopState::BeginPlay()
 		Solid(FVector(2000,Side*315,160),{5100,60,350},Slate);
 		for (int x=-470; x<4140; x+=92)
 		{
+			const int32 Layer = GalleryLayer(x);
+			const FLinearColor Base = Layer ? GalleryRock(Layer,false) : Slate;
+			const double Band = 150 + 61*FMath::Sin(x*.008+Side);
 			for (int z=0; z<360; z+=80)
-				K.Paint((z == 160 ? Clay : Slate)*Rand.FRandRange(.6f,1.4f))
+				K.Paint((FMath::Abs(z-Band)<46 ? GalleryRock(Layer,true) : Base)*Rand.FRandRange(.6f,1.4f))
 					.Rock(FVector(x,Side*305,z+Rand.RandRange(-20,20)),{105,65,84},Rand.RandRange(1,9999));
-			K.Paint(Slate).Rock(FVector(x,Side*195,347),{120,160,82},x);
+			K.Paint(Base*.8f).Rock(FVector(x,Side*195,347),{120,160,82},x);
 			K.Paint(WoodDark).Rock(FVector(x,Side*240,0),{60,50,24},x);
 		}
 		for (int x=-200; x<4140; x+=540)
@@ -103,29 +164,58 @@ void AKopState::BeginPlay()
 			K.At(FVector(x,side*12,4),FRotator(0,side*34,0)).Paint(Ice,0,1.1f).Box(FVector::ZeroVector, {46,6,2},0);
 	K.At();
 
-	// Daylight and distant snowy peaks beyond the portal.
-	K.Paint(Ice,0,2).Box({5700,0,500},{40,4200,2700});
-	K.Paint(Cream,0,5).Ball({5460,260,490},{84,84,84});
-	for (int i=-5; i<=5; ++i)
+	// Sunset through a saddle in the far ridge, a glacial lake and firs on the near bank.
+	const FLinearColor Snow(.81f,.93f,1.f), Pine(.025f,.15f,.14f);
+	K.Paint(Ice,0,1).Box({6900,0,800},{40,6200,3400});
+	K.Paint(FLinearColor(1.f,.72f,.42f),0,1).Box({6860,0,-140},{24,6200,1080});
+	K.Paint(FLinearColor(1.f,.92f,.63f),0,1).Ball({6590,85,442},{145,145,145},24);
+	for (int Row : {0,1})
 	{
-		const float H = Rand.FRandRange(350,690);
-		K.Paint(Slate,0,.7f).Cyl(FVector(5060,i*240,-300),330,65,H,7,false);
-		K.Paint(Cream,0,1.5f).Cyl(FVector(5060,i*240,H-300),66,1,H*.23f,7,false);
+		for (int i=-6; i<=6; ++i)
+		{
+			const int Y = i*408 + Row*110;
+			const FVector Foot(6020-Row*700+Rand.RandRange(-95,95),Y,-420);
+			const float H = i == 0 ? 610.f-Row*240.f : Rand.FRandRange(850,1250)-Row*320;
+			const FVector Axis = FVector(.04,Rand.FRandRange(-.16f,.16f),1).GetSafeNormal();
+			const FLinearColor Ridge = Row ? FLinearColor(.07f,.17f,.25f) : FLinearColor(.27f,.41f,.59f);
+			K.Paint(Ridge,0,.56f).Cyl(Foot,575,116,H*.8f,7,false,Axis);
+			K.Paint(Snow,0,.86f).Cyl(Foot+Axis*(H*.8f),116,0,H*.2f,7,false,Axis);
+		}
+	}
+	K.Paint(FLinearColor(.09f,.48f,.65f),0,.77f).Box({5350,0,-89},{1850,4400,30});
+	for (int i=0; i<26; ++i)
+		K.Paint(Snow,0,.88f).Box(FVector(Rand.RandRange(4600,5600),Rand.RandRange(-410,410),-73),{6,74,1},0);
+	for (int Side : {-1,1})
+	{
+		K.Paint(Snow,0,.68f).Rock(FVector(4480,Side*386,-70),{300,292,112},314+Side);
+		K.Paint(Snow,0,.65f).Rock(FVector(4520,Side*706,-88),{340,300,116},403+Side);
+		for (int i=0; i<9; ++i)
+		{
+			const FVector Root(Rand.RandRange(4440,4650),Side*(215+63*i),-86);
+			const float H = Rand.FRandRange(170,368);
+			K.Paint(WoodDark).Cyl(Root,11,6,H*.8f,7,false);
+			for (int j=0; j<3; ++j)
+			{
+				const FVector Crown = Root + FVector(0,0,H*(.34+.16*j));
+				const float R = H*(.21f-.036f*j);
+				K.Paint(Pine,0,.37f).Cyl(Crown,R,0,H*.35f,8,false);
+				K.Paint(Snow,0,.72f).Cyl(Crown+FVector(0,0,H*.065),R*.91f,0,H*.31f,8,false);
+			}
+		}
 	}
 	Light({4330,0,245},Ice,110);
 	Make(this,Cave,K);
 
 	Face = Block({420,0,160},{80,590,340});
 	FKit Back;
-	Back.Paint(Clay*.58f).Box({24,0,0},{34,620,370});
+	Back.Paint(Slate*.58f).Box({24,0,0},{34,620,370});
 	Make(this,Face,Back);
+	FKit Empty, Gold;
 	for (int y=-280; y<=280; y+=40)
 		for (int z=-160; z<=160; z+=40)
-		{
-			FKit Tile;
-			Tile.Paint(Clay*Rand.FRandRange(.68f,1.34f)).Rock(FVector::ZeroVector, {31,38,38},Rand.RandRange(1,9999));
-			Stones.Add(Make(this,Face,Tile,FVector(-24,y,z)));
-		}
+			Stones.Add(Make(this,Face,Empty,FVector(-24,y,z)));
+	OreCluster(Gold);
+	Vein = Make(this,Cave,Gold);
 	BuildBots();
 	Refresh();
 }
@@ -208,7 +298,7 @@ void AKopState::BuildBots()
 		for (int Y : {-11,11})
 			Load.Paint(Wood,0,.32f).Rock(FVector(X,Y,0),{13,14,14},133+X+Y*2);
 	Load.Paint(Rust,0,.45f).Rock({0,0,12},{15,15,12},541);
-	Load.Paint(Yellow,0,1).Cyl({0,0,23},4,0,7,5);
+	Load.Paint(Mint,0,.8f).Cyl({0,0,23},4,0,7,5);
 	Cargo = Make(this,Hauler,Load,{-12,0,50});
 }
 
@@ -263,19 +353,45 @@ void AKopState::Refresh()
 			Cargo->SetRelativeLocation(FVector(-12,0,49+22*Fill));
 		}
 	}
-	if (RenderedDug != Run.Dug)
+	// Selling the first load can reveal the target without advancing the face.
+	const FVector TargetPos = Run.HasVein() ? Run.VeinCenter() : FVector::ZeroVector;
+	const bool bVeinMoved = Vein && Vein->GetRelativeLocation() != TargetPos;
+	if (Vein)
+	{
+		Vein->SetVisibility(Run.HasVein());
+		if (bVeinMoved) Vein->SetRelativeLocation(TargetPos);
+	}
+	if (RenderedDug != Run.Dug || bVeinMoved)
 	{
 		RenderedDug = Run.Dug;
-		Face->SetRelativeLocation(FVector(Mountain::Face(Run.Dug)+40,0,160));
+		const double FaceX = Mountain::Face(Run.Dug);
+		const int32 Layer = GalleryLayer(FaceX);
+		Face->SetRelativeLocation(FVector(FaceX+40,0,160));
 		Face->SetVisibility(!Run.Outside(),true);
 		Face->SetCollisionEnabled(Run.Outside() ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
 		for (auto* S : Stones)
 		{
 			FVector P = S->GetRelativeLocation();
+			if (Layer != RenderedLayer)
+			{
+				// Stable facets as we dig. Only the mineral bands change between strata.
+				const int32 Seed = 1 + int32(P.Y+280)*10 + int32(P.Z+160)/40;
+				const double Band = FMath::Sin(.035*P.Z+.011*P.Y+Layer);
+				const float Shade = .68f + .66f*Kop::Hash(Seed,Layer,0,316);
+				FKit Tile;
+				Tile.Paint(GalleryRock(Layer,Band>.64)*Shade).Rock(FVector::ZeroVector,{31,38,38},Seed);
+				S->CreateMeshSection(0,Tile.V,Tile.T,Tile.N,Tile.UV,Tile.UV1,Tile.None,Tile.None,
+					Tile.C,TArray<FProcMeshTangent>(),false);
+			}
 			P.X = -24;
-			const double Stratum = (Mountain::Face(Run.Dug)-380.)/320.;
+			const double Stratum = (FaceX-380.)/320.;
 			const double Ripple = FMath::Sin(Stratum + P.Y*.04 + P.Z*.02);
 			P.X += 5*Ripple;
+			if (Run.HasVein())
+			{
+				const double D = FVector2D(P.Y-TargetPos.Y,P.Z+160-TargetPos.Z).Size();
+				P.X += FMath::Clamp(46.-D*.65,0.,26.);
+			}
 			for (const FVector& Cut : Run.Cuts)
 			{
 				const double D = FVector2D(P.Y-Cut.Y,P.Z+160-Cut.Z).Size();
@@ -284,20 +400,33 @@ void AKopState::Refresh()
 			P.X = FMath::Min(P.X, 19.);
 			S->SetRelativeLocation(P);
 		}
+		RenderedLayer = Layer;
 	}
-	int i = 0;
+	int NormalCount = 0, GoldCount = 0;
 	for (const FMountainClod& D : Run.Dirt)
 	{
 		if (D.Carrier >= 0) continue;
-		if (i >= Pieces.Num())
+		auto& Pool = D.bGold ? Nuggets : Pieces;
+		int& Index = D.bGold ? GoldCount : NormalCount;
+		if (Index >= Pool.Num())
 		{
 			FKit K;
-			K.Paint(Kop::Wood,0,.55f).Rock(FVector::ZeroVector, {19,17,15},i+13);
-			K.Paint(Kop::Yellow,0,2).Cyl({0,0,18},4,0,7,5);
-			Pieces.Add(Kop::Make(this,Cave,K));
+			if (D.bGold)
+			{
+				K.Paint(FLinearColor(1.f,.48f,.02f),.7f,.63f).Rock({0,0,0},{20,17,15},Index+13);
+				K.Paint(FLinearColor(1.f,.79f,.14f),.5f,.92f).Rock({-7,4,10},{12,10,9},Index+56);
+				OreGlint(K,{-5,1,29},9);
+			}
+			else
+			{
+				K.Paint(Kop::Wood,0,.48f).Rock(FVector::ZeroVector,{19,17,15},Index+13);
+				K.Paint(FLinearColor(.34f,.76f,1.f),0,.8f).Cyl({0,0,24},0,4,6,5,false);
+			}
+			Pool.Add(Kop::Make(this,Cave,K));
 		}
-		Pieces[i]->SetRelativeLocation(D.Pos);
-		Pieces[i++]->SetVisibility(true);
+		Pool[Index]->SetRelativeLocation(D.Pos);
+		Pool[Index++]->SetVisibility(true);
 	}
-	while (i < Pieces.Num()) Pieces[i++]->SetVisibility(false);
+	while (NormalCount < Pieces.Num()) Pieces[NormalCount++]->SetVisibility(false);
+	while (GoldCount < Nuggets.Num()) Nuggets[GoldCount++]->SetVisibility(false);
 }
