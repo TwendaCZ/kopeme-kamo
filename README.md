@@ -8,7 +8,26 @@ Jsi uprostřed hory. V ruce máš lžičku. První záběr tě posune o 0,000000
 2. Po načtení obou stran proběhne odpočet 3–2–1. Hostitel kope modrým tunelem na východ, soupeř oranžovým na západ. Oba se vracíte ke stejnému pultu uprostřed hory, ale každý má vlastní peníze, díly, zakázky, talenty a stroje.
 3. **Vyhrává první hráč, který proběhne šachovnicí na konci svého tunelu.** Poslední kus může vytěžit robot. Na světlo musíš doběhnout sám. Čas a postup soupeře vidíš při hře, rekord najdeš pod Esc.
 4. Odpojení v režimu 1 na 1 zastaví závod i obě flotily. Po návratu se znovu odpočítají tři sekundy.
-5. Pro odvetu se oba vraťte k výkupu. Jeden stiskne **N**, druhý má 45 sekund na potvrzení stejnou klávesou. Vlastní hlas můžeš opětovným stiskem zrušit. Nové kolo smaže vybavení, flotilu, rozpracované zakázky, díly a peníze obou stran. Po vyhraném závodě získají obě strany bonus za horu a plány podle velikosti vlastní flotily. Při předčasném restartu tyto bonusy nedostanete. Talenty a dosažené úrovně zůstanou.
+5. Pro odvetu se oba vraťte k výkupu. Jeden stiskne **N**, druhý má 45 sekund na potvrzení stejnou klávesou. Vlastní hlas můžeš opětovným stiskem zrušit. Nové kolo smaže partu s výcvikem, vybavení, flotilu, rozpracované zakázky, díly a peníze obou stran. Po vyhraném závodě získají obě strany bonus za horu a plány podle velikosti vlastní flotily. Při předčasném restartu tyto bonusy nedostanete. Talenty a dosažené úrovně zůstanou.
+
+## Parta a výbava
+
+Stiskni **V** kdekoli v tunelu. Vyber položku číslem **1–8** nebo šipkami nahoru a dolů. **Enter** potvrdí nákup za koruny. Každá strana může najmout 24 lidí navíc ke 120 robotům. Lidé nepotřebují proud. Nábor platí na jednu horu, stejně jako výcvik a výbava.
+
+| Volba | První nákup | Jak funguje |
+|---|---:|---|
+| 1 · Kopáč | 48 Kč | Až 8 lidí. Každý začíná s jedním záběrem za 5 sekund silou tvého nástroje. Hroudy zůstávají na zemi. |
+| 2 · Nosič | 32 Kč | Až 8 lidí. Každý unese zpočátku 2 hroudy. Peníze dostaneš po návratu k pultu. Nosiči a kurýři sdílejí prioritu odvozu z nabídky B. |
+| 3 · Předák | 420 Kč | Až 4 lidé. Když trefíš zlato, každý přidá 15 % síly tobě a kopáčům na 12 sekund. Další zásah obnoví čas. |
+| 4 · Obchodník | 950 Kč | Až 4 lidé. Každý přidá 5 % k tržbám včetně prodejů robotů. Zlomky koruny se přičtou k dalšímu prodeji. |
+| 5 · Hrábě | 24 Kč | Každý stupeň přidá 35 cm dosahu a 1 hroudu na stisk E. Při kopání drž E, abys čerstvou hroudu v dosahu sebral rovnou do batohu. |
+| 6 · Čelovka | 65 Kč | Každý stupeň zvětší poloměr zlatého terče o 5 cm. |
+| 7 · Běžecké boty | 120 Kč | S alespoň jednou hroudou v batohu běžíš za každý stupeň o 15 % rychleji. |
+| 8 · Roznětka | 280 Kč | Po zakoupení nabij odstřel čtyřmi ručními zásahy zlata. Zamiř a stiskni Q. Síla postupně roste z 5× na 17×. Uložíš až 3 nálože. Samotný odstřel další nálož nenabije. |
+
+**U** zaplatí výcvik vybrané profese ze stejných dílů, jaké používáš pro roboty. Čtyři stupně výcviku platí pro celou profesi včetně dalších posil. Vybavení má pět stupňů. **X** pozastaví nebo znovu spustí práci vybraných kopáčů či nosičů. Naložení nosiči ještě doručí náklad. **V** nebo **Esc** nabídku zavře.
+
+Pokud tě baví kopat, najmi za 32 Kč nosiče a zůstaň u stěny. Pokud radši sbíráš, našetři 48 Kč na kopáče. Když oba pracují spolu, můžeš se soustředit na zlato a zakázky.
 
 ## Velitelství flotily
 
@@ -56,6 +75,8 @@ Pokud horníci čekají u plné stěny, přidej kurýry nebo jim zvětši kapaci
 | F | Poslat naložený vozík k výkupu i s částečným nákladem |
 | H | Po vyložení zaparkovat vozík nebo ho znovu vyslat do tunelu |
 | T, potom 1–6 | Otevřít talenty a utratit bod pro celou partu |
+| V | Otevřít nábor, výcvik a obchod s výbavou |
+| Q | Odpálit nabitou nálož u stěny |
 | B | Otevřít velitelství flotily |
 | N | V závodě hlasovat u pultu, při samostatné hře za východem začít další horu |
 | Esc | Nabídka a odchod |
@@ -82,7 +103,7 @@ Do další hory si přeneseš úroveň, XP, volné body a všechny talenty. Vyba
 
 ## Společná hra a ukládání
 
-Závod 1 na 1 má oddělené pozice `Duel_v1` a `Duel_v1_recovery`. Obnovují se obě strany, peníze, batohy, náklady kurýrů, rozpracovaná výroba, skóre a čas. Další připojený hráč přebírá uloženou západní stranu.
+Závod 1 na 1 má oddělené pozice `Duel_v1` a `Duel_v1_recovery`. Obnovují se obě strany, peníze, batohy, parta, výcvik, výbava, náklady nosičů i kurýrů, rozpracovaná výroba, skóre a čas. Další připojený hráč přebírá uloženou západní stranu.
 
 Běžné hostování používá `Hora_v1` a `Hora_v1_recovery`. Můžeš hrát sám. Pokud se připojí soupeř do rozehrané hry, otevře se protější strana bez čekání a bez smazání dosavadního náskoku. Další hráči posilují menší tým. V rámci týmu sdílíte finance a stroje. Po načtení se neprodaná hlína dočasných hostů vrátí na místo vykopání.
 

@@ -387,6 +387,7 @@ void AMountainSide::Refresh()
 	if (Vein)
 	{
 		Vein->SetVisibility(Run.HasVein());
+		Vein->SetRelativeScale3D(FVector(1.,Run.Crew.Radius()/38.,Run.Crew.Radius()/38.));
 		if (bVeinMoved) Vein->SetRelativeLocation(TargetPos);
 	}
 	if (RenderedDug != Run.Dug || bVeinMoved)

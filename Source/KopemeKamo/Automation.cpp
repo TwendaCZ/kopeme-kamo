@@ -26,7 +26,7 @@ void AMountainSide::Tick(float Dt)
 	if (HasAuthority())
 	{
 		if (Run.Drill || Run.Cart) WorkBots(Dt);
-		if (Run.Fleet.Total())
+		if (Run.Fleet.Total() || Run.Crew.Size())
 		{
 			// A bounded server step keeps catch-up work predictable after a hitch.
 			FleetClock = FMath::Min(.5f,FleetClock + Dt);
@@ -41,6 +41,7 @@ void AMountainSide::Tick(float Dt)
 	{
 		if (Run.Drill || Run.Cart) AnimateBots(Dt);
 		AnimateFleet(Dt);
+		if (Run.Crew.Size() || Workers.Num()) AnimateCrew(Dt);
 	}
 }
 
@@ -52,6 +53,18 @@ void AMountainSide::Award(int32 Amount)
 		MultiToast(FString::Printf(TEXT("Úroveň %d   •   Mistr hory"),Run.Rank),1);
 	else if (Run.Rank != OldRank)
 		MultiToast(FString::Printf(TEXT("Úroveň %d   •   Nové body talentů   [T]"), Run.Rank),1);
+}
+
+// Calculate the same payout for the backpack preview and the actual sale.
+// Carry fractional crowns between sales, including small early deliveries.
+int64 FMountainRun::SaleValue(int Count, int64 Raw, int64* BonusHundredths) const
+{
+	if (Count<=0) return 0;
+	const int Refined = FMath::Min(Count,int(Fleet.Polish));
+	const int64 Sorted = Raw+(Raw*Refined+Count)/(2*Count);
+	const int64 Extra = Sorted*Crew.Margin()+Crew.Fraction;
+	if (BonusHundredths) *BonusHundredths = Extra;
+	return Sorted+Extra/100;
 }
 
 // Use one transaction for people and machines. No payout until a load reaches the counter.
@@ -74,10 +87,12 @@ int64 AMountainSide::Settle(int32 Count, int32 Gold, int64 Total, bool bCart)
 	FRobotFleet& F = Run.Fleet;
 	const int Refined = FMath::Min(Count,int(F.Polish));
 	const int Forged = FMath::Min(Count,int(F.Fabrication));
+	int64 Bonus = 0;
+	Total = Run.SaleValue(Count,Total,&Bonus);
+	Run.Crew.Fraction = int32(Bonus%100);
+	Run.Crew.Commission += Bonus/100;
 	F.Polish -= Refined;
 	F.Fabrication -= Forged;
-	// Equal shares of the batch value; round once at the counter.
-	Total += (Total * Refined + Count) / (2 * Count);
 	F.Parts += Count + Forged;
 	if (bCart) { F.Delivered += Count; F.Revenue += Total; }
 	Run.Cash += Total;
@@ -93,7 +108,17 @@ void AMountainSide::Excavate(FVector Hit, bool bRobot, int64 Power, bool bGoldCh
 	const int64 Volume = Mountain::Scoop(Run.Dug,Power > 0 ? Power : (bRobot ? Run.DrillPower() : Run.Power()));
 	D.bGold = bGoldCharge || (!bRobot && Run.HitsVein(Hit));
 	D.Value = Volume * (D.bGold ? 3 : 1);
-	if (D.bGold && !bRobot) ++Run.VeinSequence;
+	if (D.bGold && !bRobot)
+	{
+		++Run.VeinSequence;
+		FShiftCrew& C = Run.Crew;
+		if (C.Owned[FShiftCrew::Foreman]) C.Rush = 12.f;
+		if (!bBlast && C.BlastPower() && C.Sparks<12)
+		{
+			++C.Sparks;
+			if (C.Sparks==4) MultiToast(TEXT("Odstřel připravený! Zamiř na stěnu a stiskni [Q]."),1);
+		}
+	}
 	D.Pos = FVector(Hit.X - FMath::RandRange(38,95), FMath::Clamp(Hit.Y + FMath::RandRange(-58,58), -225., 225.), 14);
 	Run.Dug += Volume;
 	Run.Cuts.Add(FVector(15 + (bRobot ? 4*Run.Drill : Run.Levels[0]), Hit.Y, Hit.Z));
@@ -110,8 +135,8 @@ void AMountainSide::Excavate(FVector Hit, bool bRobot, int64 Power, bool bGoldCh
 		}
 	}
 	// Simulate every load but cap the number of particle systems and sounds.
-	if (Power > 0 && !bBlast && !Run.Outside() && FleetFx > 0) return;
-	if (Power > 0) FleetFx = .32f;
+	if (bRobot && Power > 0 && !bBlast && !Run.Outside() && FleetFx > 0) return;
+	if (bRobot && Power > 0) FleetFx = .32f;
 	MultiDebris(Hit - FVector(35,0,0), D.bGold ? Kop::Yellow : Kop::Wood, bBlast ? 18 : bRobot ? 5 : 6 + Run.Levels[0]/4, 4 + Run.Levels[0]*.12f);
 	if (Run.Outside())
 	{
@@ -198,9 +223,10 @@ void AMountainSide::WorkBots(float Dt)
 
 void FMountainRun::NextMountain(bool bPrestige)
 {
-	// Reset equipment and the tunnel. Keep the team's training across expeditions.
+	// Reset equipment and the tunnel. Keep player talents across expeditions.
 	if (bPrestige) ++Escapes;
 	Dug = Cash = 0;
+	Crew = FShiftCrew();
 	Cart = Drill = 0;
 	bDrillPaused = bCartParked = false;
 	Sold = VeinSequence = OrderRate = 0;

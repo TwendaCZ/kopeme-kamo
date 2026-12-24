@@ -284,7 +284,8 @@ void AKopChar::LocalTick(float Dt)
 			const bool bGold = AimingAtVein(G->Run);
 			Shake = bGold ? .25f : bDrill ? .065f : .12f;
 			if (bGold) Kop::Sfx2D(this, TEXT("S_Clink"), .24f, 1.25f);
-			ServerUse(-1);
+			const bool bCatch = G->Run.Crew.Owned[FShiftCrew::Rake] && PC && PC->IsInputKeyDown(EKeys::E);
+			ServerUse(bCatch ? -2 : -1);
 		}
 	}
 
@@ -320,7 +321,12 @@ void AKopChar::Tick(float Dt)
 	const AKopState* State = AKopState::Get(this);
 	const AMountainSide* G = State ? State->LaneFor(Side) : nullptr;
 	UCharacterMovementComponent* M = GetCharacterMovement();
-	if (G) M->MaxWalkSpeed = State->Locked() ? 0.f : G->Run.WalkSpeed();
+	if (G)
+	{
+		const int Boots = G->Run.Crew.Owned[FShiftCrew::Boots];
+		const float Sprint = Boots && G->Run.Bag(ColorIx)>0 ? 1.f+.15f*Boots : 1.f;
+		M->MaxWalkSpeed = State->Locked() ? 0.f : G->Run.WalkSpeed()*Sprint;
+	}
 	SwingT += Dt;
 	if (HasAuthority() && GetActorLocation().Z < -180) SetActorLocation(Mountain::WorldPoint(FVector(100,0,100),Side));
 	if (GetNetMode() == NM_DedicatedServer) return;

@@ -14,6 +14,43 @@ struct FFleetRoute
 	UPROPERTY() int32 Gold = 0;
 	UPROPERTY() float Wait = 0;
 	UPROPERTY() bool bReturning = false;
+	bool Valid(int Capacity) const;
+};
+
+USTRUCT()
+struct FShiftCrew
+{
+	GENERATED_BODY()
+	enum EOffer { Miner, Porter, Foreman, Broker, Rake, Lamp, Boots, Blaster, Slots };
+	UPROPERTY() TArray<int32> Owned;
+	UPROPERTY() TArray<int32> Training;
+	UPROPERTY() TArray<FFleetRoute> Porters;
+	UPROPERTY() float Work = 0;
+	UPROPERTY() float Rush = 0;
+	UPROPERTY() int32 Sparks = 0;
+	UPROPERTY() int32 Fraction = 0;
+	UPROPERTY() bool bRest = false;
+	UPROPERTY() bool bStandBy = false;
+	UPROPERTY() int64 Cuts = 0;
+	UPROPERTY() int64 Hauled = 0;
+	UPROPERTY() int64 Commission = 0;
+
+	FShiftCrew() { Owned.Init(0,Slots); Training.Init(0,4); }
+	static const TCHAR* Name(int Row);
+	static int Limit(int Row);
+	bool Valid() const;
+	int Size() const { return Owned[Miner]+Owned[Porter]+Owned[Foreman]+Owned[Broker]; }
+	int64 Price(int Row) const;
+	int Tuition(int Row) const;
+	int Capacity() const { return 2 + Training[Porter]; }
+	float Pace() const { return 270.f + 45.f*Training[Porter]; }
+	float Rate() const { return Owned[Miner]*(1.f+.25f*Training[Miner])/5.f; }
+	int RallyPercent() const { return Owned[Foreman]*(15+5*Training[Foreman]); }
+	int Margin() const { return Owned[Broker]*(5+Training[Broker]); }
+	int Reach() const { return 235+35*Owned[Rake]; }
+	int Radius() const { return 38+5*Owned[Lamp]; }
+	int BlastPower() const { return Owned[Blaster] ? 2+3*Owned[Blaster] : 0; }
+	int64 Strike(int64 Base) const { return Rush>0 ? (Base*(100+RallyPercent())+50)/100 : Base; }
 };
 
 USTRUCT()

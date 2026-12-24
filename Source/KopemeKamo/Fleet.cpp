@@ -68,13 +68,16 @@ bool FRobotFleet::Valid() const
 	for (float Charge : {Work, Scan, Polish, Fabrication, Blast})
 		if (!InFleetRange(Charge, 100.f)) return false;
 	for (const FFleetRoute& Route : Routes)
-	{
-		if (Route.Pos.ContainsNaN() || Route.Pos.X < -190. || Route.Pos.X > 4150. ||
-			FMath::Abs(Route.Pos.Y) > 230. || Route.Pos.Z != 0. || !InFleetRange(Route.Wait, 3600.f)) return false;
-		if (Route.Load < 0 || Route.Load > CargoCap() || Route.Gold < 0 || Route.Gold > Route.Load) return false;
-		if (Route.Value < Route.Load || Route.Value > 3 * Mountain::Goal * Route.Load) return false;
-	}
+		if (!Route.Valid(CargoCap())) return false;
 	return true;
+}
+
+bool FFleetRoute::Valid(int Capacity) const
+{
+	if (Pos.ContainsNaN() || Pos.X < -190. || Pos.X > 4150. ||
+		FMath::Abs(Pos.Y) > 230. || Pos.Z != 0. || !InFleetRange(Wait,3600.f)) return false;
+	if (Load < 0 || Load > Capacity || Gold < 0 || Gold > Load) return false;
+	return Value >= Load && Value <= 3 * Mountain::Goal * Load;
 }
 
 int FRobotFleet::Total() const

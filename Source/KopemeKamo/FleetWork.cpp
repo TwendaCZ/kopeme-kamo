@@ -90,8 +90,8 @@ void AMountainSide::FleetCommand(int32 Action, AKopPC* PC)
 void AMountainSide::SimulateFleet(float Dt)
 {
 	FRobotFleet& F = Run.Fleet;
-	bool bDirty = false;
 	const bool bOpen = Run.Outside();
+	bool bDirty = DigCrew(Dt);
 	FleetFx = FMath::Max(0.f,FleetFx-Dt);
 	F.Boost = FMath::Max(0.f,F.Boost-Dt);
 	F.Cooldown = FMath::Max(0.f,F.Cooldown-Dt);
@@ -103,7 +103,7 @@ void AMountainSide::SimulateFleet(float Dt)
 	F.Heat = FMath::Clamp(F.Heat + Dt*(ThermalLoad-1.25f-F.Rate(4)),0.f,100.f);
 	F.Polish = FMath::Min(100.f,F.Polish+Dt*F.Rate(3));
 	F.Fabrication = FMath::Min(100.f,F.Fabrication+Dt*F.Rate(6));
-	if (!bOpen)
+	if (!Run.Outside())
 	{
 		F.Scan = FMath::Min(100.f,F.Scan+Dt*F.Rate(2));
 		F.Work = FMath::Min(2.f,F.Work+Dt*F.Rate(0));
@@ -134,35 +134,37 @@ void AMountainSide::SimulateFleet(float Dt)
 	// Couriers have their own physical cargo. A clod leaves the ground exactly
 	// once, then remains in the route save until the vehicle reaches the dock.
 	TBitArray<> Taken(false,Run.Dirt.Num());
-	const float Speed = F.CourierSpeed();
-	const int Capacity = F.CargoCap();
-	for (FFleetRoute& Route : F.Routes)
+	// Share reservations between the two professions so a courier and a
+	// porter never head for the same clod. One route owns each collected load.
+	auto MoveLoad = [&](FFleetRoute& Route, bool bActive, float Speed, int Capacity, bool bPorter)
 	{
-		if (!F.Active(1) && (Route.Load || !Route.Pos.Equals(FleetDock,1.))) Route.bReturning = true;
+		if (!bActive && (Route.Load || !Route.Pos.Equals(FleetDock,1.))) Route.bReturning = true;
 		if (Route.Load >= Capacity) Route.bReturning = true;
 		if (Route.bReturning)
 		{
 			Route.Pos = FMath::VInterpConstantTo(Route.Pos,FleetDock,Dt,Speed);
 			if (Route.Pos.Equals(FleetDock,1.))
 			{
-				Settle(Route.Load,Route.Gold,Route.Value,true);
+				const FFleetRoute Delivery = Route;
 				Route = FFleetRoute();
+				if (bPorter) Run.Crew.Hauled += Delivery.Load;
+				Settle(Delivery.Load,Delivery.Gold,Delivery.Value,true);
 				bDirty = true;
 			}
-			continue;
+			return;
 		}
-		if (!F.Active(1)) continue;
+		if (!bActive) return;
 		const int i = SelectCargo(Run,Route.Pos,Taken);
 		if (i == INDEX_NONE)
 		{
 			if (Route.Load && (Run.Outside() || (Route.Wait += Dt) >= 1.4f)) Route.bReturning = true;
-			continue;
+			return;
 		}
 		Taken[i] = true;
 		const FMountainClod& D = Run.Dirt[i];
 		const FVector Target(D.Pos.X,D.Pos.Y,0);
 		Route.Pos = FMath::VInterpConstantTo(Route.Pos,Target,Dt,Speed);
-		if (FVector::DistSquared(Route.Pos,Target) > 42.*42.) continue;
+		if (FVector::DistSquared(Route.Pos,Target) > 42.*42.) return;
 		++Route.Load;
 		Route.Value += D.Value;
 		if (D.bGold) ++Route.Gold;
@@ -170,7 +172,12 @@ void AMountainSide::SimulateFleet(float Dt)
 		Run.Dirt.RemoveAt(i);
 		Taken.RemoveAt(i,1);
 		bDirty = true;
-	}
+	};
+	const float Speed = F.CourierSpeed();
+	for (FFleetRoute& Route : Run.Crew.Porters)
+		MoveLoad(Route,!Run.Crew.bStandBy,Run.Crew.Pace(),Run.Crew.Capacity(),true);
+	for (FFleetRoute& Route : F.Routes)
+		MoveLoad(Route,F.Active(1)>0,Speed,F.CargoCap(),false);
 	if (bDirty) Refresh();
 	if (!bOpen && Run.Outside()) if (AKopGameMode* GM = AKopGameMode::Get(this)) GM->Save();
 }

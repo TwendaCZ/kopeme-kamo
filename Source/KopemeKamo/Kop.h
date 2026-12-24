@@ -67,6 +67,13 @@ struct FMountainRun
 	UPROPERTY() TArray<FMountainClod> Dirt;
 
 	UPROPERTY() FRobotFleet Fleet;
+	UPROPERTY() FShiftCrew Crew;
+	bool InTransit() const
+	{
+		for (const FFleetRoute& D : Fleet.Routes) if (D.Load) return true;
+		for (const FFleetRoute& D : Crew.Porters) if (D.Load) return true;
+		return false;
+	}
 	UPROPERTY() int32 Drill = 0;
 	UPROPERTY() int32 Cart = 0;
 	UPROPERTY() bool bDrillPaused = false;
@@ -93,6 +100,7 @@ struct FMountainRun
 	int NeedXP() const;
 	int CartCapacity() const;
 	int64 PowerAt(int level) const;
+	int64 SaleValue(int Count, int64 Raw, int64* BonusHundredths = nullptr) const;
 	int64 BotPrice(int index) const;
 	int64 DrillPower() const;
 	float DrillDelay() const;
@@ -104,7 +112,7 @@ struct FMountainRun
 	void NextMountain(bool bPrestige);
 	bool Valid(int32 StableOwner = 0) const
 	{
-		if (!Fleet.Valid()) return false;
+		if (!Fleet.Valid() || !Crew.Valid() || Crew.Cuts > Dug || Crew.Hauled > Sold) return false;
 		if (Levels.Num() != 4 || Dug < 0 || Dug > Mountain::Goal || Escapes < 0 || Cash < 0 || Cash > MAX_int64 / 2) return false;
 		if (Sold < 0 || Sold > Dug || VeinSequence < 0 || VeinSequence > Dug) return false;
 		if (OrderIndex < 0 || OrderProgress < 0 || OrderProgress >= OrderGoal()) return false;
@@ -199,6 +207,13 @@ public:
 	int32 VisualEpoch = -1;
 	void BuildFleet();
 	void AnimateFleet(float Dt);
+	UPROPERTY() TArray<UProceduralMeshComponent*> Workers;
+	UPROPERTY() TArray<UProceduralMeshComponent*> CrewTools;
+	UPROPERTY() TArray<UProceduralMeshComponent*> LeftBoots;
+	UPROPERTY() TArray<UProceduralMeshComponent*> RightBoots;
+	void AnimateCrew(float Dt);
+	bool DigCrew(float Dt);
+	void CrewCommand(int32 Action, class AKopPC* PC);
 	void SimulateFleet(float Dt);
 	void FleetCommand(int32 Action, class AKopPC* PC);
 	int64 Settle(int32 Count, int32 Gold, int64 Total, bool bCart);
@@ -339,6 +354,8 @@ UCLASS() class AKopPC : public APlayerController
 public:
 	AKopPC();
 	bool bFleet = false;
+	bool bCrew = false;
+	int32 CrewRow = 0;
 	int32 FleetRow = 0;
 	bool bTalents = false;
 	bool bLeaving = false;
@@ -372,6 +389,7 @@ UCLASS() class AKopHUD : public AHUD
 public:
 	TArray<FToast> Toasts;
 	virtual void DrawHUD() override;
+	void DrawCrew(const FMountainRun& R, AKopPC* PC);
 	void DrawFleet(const FMountainRun& R, AKopPC* PC);
 	static AKopHUD* Get(const UObject* C);
 	void Toast(const FString& M, uint8 Tone);

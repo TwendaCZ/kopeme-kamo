@@ -69,8 +69,7 @@ void AKopState::Vote(AKopChar* Player)
 	if (!bRace)
 	{
 		if (Player->Side || !East->Run.Outside() || Player->GetActorLocation().X < Mountain::Exit) return;
-		bool bCargo = !East->Run.Dirt.IsEmpty();
-		for (const FFleetRoute& Route : East->Run.Fleet.Routes) bCargo |= Route.Load > 0;
+		const bool bCargo = !East->Run.Dirt.IsEmpty() || East->Run.InTransit();
 		if (bCargo) { MultiToast(TEXT("Nejdřív doprav všechnu hlínu k výkupu."),2); return; }
 		RestartRace(true);
 		return;

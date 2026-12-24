@@ -9,13 +9,13 @@ int FMountainRun::Bag(int32 Id, int64* Value) const
 int FMountainRun::Nearest(FVector P) const
 {
 	int Best = INDEX_NONE;
-	double Range = 235;
+	double Range = Crew.Reach();
 	for (int i = 0; i < Dirt.Num(); ++i)
 	{
 		const FMountainClod& D = Dirt[i];
 		if (D.Carrier != -1) continue;
 		const double Dist = FVector::Dist2D(P,D.Pos);
-		if (Dist >= 235.) continue;
+		if (Dist >= Crew.Reach()) continue;
 		// Prefer a nearby nugget when normal dirt would bury it in a pile.
 		const double Score = Dist - (D.bGold ? 70. : 0.);
 		if (Score < Range) { Best = i; Range = Score; }
@@ -52,7 +52,7 @@ bool AKopChar::AimingAtVein(const FMountainRun& Run) const
 	return DigTarget(Run,Hit) && Run.HitsVein(Hit);
 }
 
-// -1 dig, 0 collect/sell, 1..4 buy, 5 next mountain, 6..9 robots, 10..15 talents, 16 park cart, 17 held pickup. Only the server mutates the run.
+// -2 dig with rake held, -1 dig, 0 collect/sell, 1..4 buy, 5 next mountain, 6..9 robots, 10..15 talents, 16 park cart, 17 held pickup, 18 charged blast. Only the server mutates the run.
 void AKopChar::ServerUse_Implementation(int32 Action)
 {
 	AKopState* State = AKopState::Get(this);
@@ -61,19 +61,42 @@ void AKopChar::ServerUse_Implementation(int32 Action)
 	if (!G || !PC || ColorIx < 0 || State->Locked()) return;
 	FMountainRun& R = G->Run;
 	const FVector P = Mountain::WorldPoint(GetActorLocation(),Side);
+	if (Action >= 70)
+	{
+		G->CrewCommand(Action,PC);
+		return;
+	}
 	if (Action >= 20)
 	{
 		G->FleetCommand(Action,PC);
 		return;
 	}
-	if (Action == -1)
+	const bool bDig = Action==-2 || Action==-1 || Action==18;
+	if (bDig)
 	{
+		const bool bBlast = Action==18;
+		if (bBlast && (!R.Crew.BlastPower() || R.Crew.Sparks<4))
+		{
+			PC->ClientToast(R.Crew.BlastPower() ? TEXT("Zasáhni zlato ručně. Na odstřel potřebuješ 4 zásahy.") :
+				TEXT("Nejdřív si pořiď roznětku ve výbavě [V]."),2);
+			return;
+		}
 		const float Now = GetWorld()->GetTimeSeconds();
 		FVector Hit;
-		if (Now - SrvSwing < R.SwingDelay() * .91f || !DigTarget(R,Hit)) return;
+		if (!bBlast && Now - SrvSwing < R.SwingDelay() * .91f) return;
+		if (!DigTarget(R,Hit))
+		{
+			if (bBlast) PC->ClientToast(TEXT("Přistup ke stěně, zamiř a uvolni místo na hlínu."),2);
+			return;
+		}
 		SrvSwing = Now;
 		MultiSwing();
-		G->Excavate(Hit,false);
+		if (bBlast) R.Crew.Sparks -= 4;
+		const int64 Strike = R.Crew.Strike(R.Power());
+		G->Excavate(Hit,false,bBlast ? Strike*R.Crew.BlastPower() : Strike,false,bBlast);
+		// Give an active player a chance to fill a backpack order even at full automation.
+		if (Action==-2 && R.Crew.Owned[FShiftCrew::Rake] && FVector::Dist2D(P,R.Dirt.Last().Pos)<R.Crew.Reach())
+			Mountain::Collect(R.Dirt,R.Dirt.Num()-1,ColorIx,R.Capacity());
 	}
 	else if (Action == 0 && AtCounter())
 	{
@@ -86,6 +109,11 @@ void AKopChar::ServerUse_Implementation(int32 Action)
 		const int i = R.Nearest(P);
 		if (i < 0) return;
 		if (!Mountain::Collect(R.Dirt,i,ColorIx,R.Capacity())) { PC->ClientToast(TEXT("Plný batoh. Zpátky k výkupu!"), 2); return; }
+		for (int n=0; n<R.Crew.Owned[FShiftCrew::Rake]; ++n)
+		{
+			const int Next = R.Nearest(P);
+			if (Next<0 || !Mountain::Collect(R.Dirt,Next,ColorIx,R.Capacity())) break;
+		}
 		G->MultiSfx(TEXT("S_Pop"), P, .65f, 1.1f);
 	}
 	else if (Action >= 1 && Action <= 4 && AtCounter())
@@ -135,7 +163,7 @@ void AKopChar::ServerUse_Implementation(int32 Action)
 	}
 	else return;
 	G->Changed();
-	if ((Action > 0 && Action <= 16 && Action != 8) || (Action == -1 && R.Outside()))
+	if ((Action > 0 && Action <= 16 && Action != 8) || (bDig && R.Outside()))
 	{
 		if (AKopGameMode* GM = AKopGameMode::Get(this)) GM->Save();
 	}

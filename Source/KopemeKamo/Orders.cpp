@@ -14,7 +14,7 @@ FVector FMountainRun::VeinCenter() const
 
 bool FMountainRun::HitsVein(FVector Hit) const
 {
-	return HasVein() && FVector::DistSquared(Hit,VeinCenter()) <= 38.*38.;
+	return HasVein() && FVector::DistSquared(Hit,VeinCenter()) <= double(Crew.Radius()*Crew.Radius());
 }
 
 namespace
@@ -81,7 +81,7 @@ void AMountainSide::RecordSale(int Count, int Gold, bool bCart)
 	}
 	if (Run.OrderProgress < Run.OrderGoal())
 	{
-		if (Run.Outside() && Run.Dirt.IsEmpty()) Run.OrderRate = 0;
+		if (Run.Outside() && Run.Dirt.IsEmpty() && !Run.InTransit()) Run.OrderRate = 0;
 		return;
 	}
 	const int64 Pay = Run.OrderPay();

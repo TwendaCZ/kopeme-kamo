@@ -107,7 +107,8 @@ void AKopHUD::DrawHUD()
 	}
 	if (PC->bFleet)
 	{
-		DrawFleet(R,PC);
+		if (PC->bCrew) DrawCrew(R,PC);
+		else DrawFleet(R,PC);
 		return;
 	}
 	// Each team's simulation runs towards local +X. Project only world positions.
@@ -152,7 +153,7 @@ void AKopHUD::DrawHUD()
 		if (R.Dug) Panel(42*U,107*U,385*U*float(double(R.Dug)/Mountain::Goal),4*U,Gold);
 	}
 	Text(FString::Printf(TEXT("%s +%d"),Tool,L),42*U,122*U,18,White);
-	Text(FString::Printf(TEXT("Síla %lld"),R.Power()),427*U,122*U,18,Gold,1);
+	Text(FString::Printf(TEXT("Síla %lld"),R.Crew.Strike(R.Power())),427*U,122*U,18,Gold,1);
 
 	Panel(Mid-210*U,22*U,420*U,(R.HasOrder() ? 142 : 98)*U,Ink);
 	Text(FString::Printf(TEXT("ÚROVEŇ %d"),R.Rank),Mid-190*U,35*U,18,Mint);
@@ -180,7 +181,7 @@ void AKopHUD::DrawHUD()
 	Text(G->bRace ? (Side ? TEXT("ZÁPAD") : TEXT("VÝCHOD")) : TEXT("POKLADNA"),W-427*U,42*U,18,G->bRace ? (Side ? West : East) : Dim);
 	Text(FString::Printf(TEXT("%lld Kč"),R.Cash),W-42*U,32*U,28,Mint,1);
 	Text(FString::Printf(TEXT("Batoh  %d / %d"),Bag,R.Capacity()),W-427*U,78*U,20,Bag>=R.Capacity() ? Gold : White);
-	Text(FString::Printf(TEXT("%lld Kč"),Load),W-42*U,78*U,20,White,1);
+	Text(FString::Printf(TEXT("%lld Kč"),R.SaleValue(Bag,Load)),W-42*U,78*U,20,White,1);
 	const int64 NextPrice = Mountain::Price(0,L);
 	if (NextPrice && !R.Outside())
 	{
@@ -202,6 +203,21 @@ void AKopHUD::DrawHUD()
 			Fleet.Boost>0 ? FString::Printf(TEXT("Turbo  %d s"),FMath::CeilToInt(Fleet.Boost)) :
 			Fleet.Total() ? FString::Printf(TEXT("Výkon  %.0f %%"),100.f*Fleet.Efficiency()) : TEXT("Koupit roboty");
 		Text(Status,Mid+190*U,FleetTop+11*U,18,Hot || Shortage ? Gold : Mint,1);
+		const float CrewY = (R.Drill && R.Cart ? 268 : R.Drill || R.Cart ? 234 : 174)*U;
+		const FShiftCrew& Crew = R.Crew;
+		Panel(22*U,CrewY,425*U,50*U,Ink);
+		Text(FString::Printf(TEXT("[V]  Parta   %d / 24"),Crew.Size()),42*U,CrewY+11*U,19,White);
+		const FString Boost = Crew.Rush>0 ? FString::Printf(TEXT("+%d %% síly   %d s"),Crew.RallyPercent(),FMath::CeilToInt(Crew.Rush)) :
+			Crew.Size() ? FString::Printf(TEXT("Nosiči   %d"),Crew.Owned[FShiftCrew::Porter]) : TEXT("Výbava a nábor");
+		Text(Boost,427*U,CrewY+11*U,18,Crew.Rush>0 ? Gold : Mint,1);
+		if (Crew.BlastPower() && !R.Outside())
+		{
+			const bool Ready = Crew.Sparks>=4;
+			Panel(22*U,CrewY+51*U,425*U,51*U,Ink);
+			Text(FString::Printf(TEXT("[Q]  Odstřel   ×%d"),Crew.BlastPower()),42*U,CrewY+63*U,18,Ready ? Gold : Dim);
+			for (int j=0; j<12; ++j)
+				Panel((237+j*15+j/4*6)*U,CrewY+72*U,11*U,10*U,j<Crew.Sparks ? Gold : Track);
+		}
 		if (G->bRace)
 		{
 			const FMountainRun& Rival = G->Other(Side);
@@ -217,7 +233,7 @@ void AKopHUD::DrawHUD()
 				Side ? TEXT("Kopejte na západ") : TEXT("Kopejte na východ");
 			Text(RaceInfo,W-42*U,218*U,18,Dim,1);
 			Text(FString::Printf(TEXT("Čas   %02d:%02d:%02d"),G->RaceSeconds/3600,(G->RaceSeconds/60)%60,G->RaceSeconds%60),W-427*U,252*U,18,White);
-			Text(FString::Printf(TEXT("Flotila soupeře   %d"),Rival.Fleet.Total()),W-42*U,252*U,18,Dim,1);
+			Text(FString::Printf(TEXT("Roboti %d   /   Lidé %d"),Rival.Fleet.Total(),Rival.Crew.Size()),W-42*U,252*U,18,Dim,1);
 		}
 		const float CY = H*.5f;
 		Panel(Mid-5*U,CY-5*U,10*U,10*U,Ink);
@@ -324,7 +340,7 @@ void AKopHUD::DrawHUD()
 		for (int i=1; i<4; ++i) if (Mountain::Price(i,R.Levels[i])) ++Next.Levels[i];
 		Next.Drill = R.Drill + (R.BotPrice(0) ? 1 : 0);
 		Next.Cart = R.Cart + (R.BotPrice(1) ? 1 : 0);
-		Text(TEXT("DÍLNA    /    [T]  Talenty    /    [B]  Flotila"),X+28*U,Top+19*U,22,Mint);
+		Text(TEXT("DÍLNA   /   [V] Parta   /   [B] Flotila   /   [T] Talenty"),X+28*U,Top+19*U,22,Mint);
 		Text(R.Points ? FString::Printf(TEXT("[T]  Volné body talentů   %d"), R.Points) : FString(TEXT("[1–4]  Výbava      [5–6]  Roboti")),X+902*U,Top+23*U,19,White,1);
 		for (int i=0; i<6; ++i)
 		{
@@ -339,7 +355,7 @@ void AKopHUD::DrawHUD()
 			Text(Price ? FString::Printf(TEXT("%lld Kč"),Price) : FString(TEXT("MAX")),X+882*U,Y+7*U,22,Affordable ? Gold : Dim,1);
 			if (Price) Text(!Affordable ? TEXT("Málo peněz") : i>=4 && !Level ? TEXT("Koupit") : TEXT("Vylepšit"),X+882*U,Y+41*U,18,Affordable ? Mint : Dim,1);
 		}
-		if (Bag) Hint = FString::Printf(TEXT("[E]   Prodat celý batoh za %lld Kč%s"),Load,R.Fleet.Polish>=1 ? TEXT(" + bonus za třídění") : TEXT(""));
+		if (Bag) Hint = FString::Printf(TEXT("[E]   Prodat celý batoh za %lld Kč"),R.SaleValue(Bag,Load));
 		else if (G->bRace && G->Winner>=0) Hint = G->Winner==Side ? TEXT("Vyhráli jste! Oba týmy můžou hlasovat pro další horu.") : TEXT("Vyhrál soupeř. Oba týmy můžou hlasovat pro další horu.");
 		else if (G->bRace && R.Outside()) Hint = Side ? TEXT("Utíkej západním tunelem na světlo!") : TEXT("Utíkej východním tunelem na světlo!");
 		else if (R.Outside()) Hint = TEXT("Vrať se po kolejích k východu.");
@@ -360,6 +376,11 @@ void AKopHUD::DrawHUD()
 		Hint = FString::Printf(TEXT("%sPo %s šipkách k výkupu   •   %.1f m"),
 			Bag>=R.Capacity() ? TEXT("Plný batoh   /   ") : TEXT(""),Side ? TEXT("oranžových") : TEXT("modrých"),
 			FVector::Dist2D(P,FVector(Mountain::Counter,0,0))/100);
+	else if (OnGold && R.Crew.Sparks>=4)
+	{
+		Hint = FString::Printf(TEXT("[Q]   Odstřel do zlata   •   %d× síla a 3× cena"),R.Crew.BlastPower());
+		HintColor = Gold;
+	}
 	else if (Nearby >= 0 && R.Dirt[Nearby].bGold)
 	{
 		Hint = FString::Printf(TEXT("[E]   Sebrat zlato   •   %lld Kč a 5 XP navíc při prodeji"),R.Dirt[Nearby].Value);
@@ -376,11 +397,10 @@ void AKopHUD::DrawHUD()
 		Hint = FString::Printf(TEXT("Hlína %.1f m %s"),FVector::Dist2D(P,Closest->Pos)/100,Closest->Pos.X<P.X ? TEXT("směrem k výkupu") : TEXT("směrem ven"));
 	else if (R.Outside())
 	{
-		bool InTransit = false;
-		for (const FFleetRoute& Route : R.Fleet.Routes) InTransit |= Route.Load>0;
+		const bool InTransit = R.InTransit();
 		Hint = P.X < Mountain::Exit ? TEXT("Průchod je otevřený. Vyjdi na světlo!") :
-			R.Dirt.Num() ? TEXT("Prodejte zbývající hlínu.") : InTransit ? TEXT("Počkej, až kurýři vyloží náklad.") :
-			TEXT("[N]  Nová hora  •  lžička, 0 Kč, bez robotů  •  talenty zůstávají, +25 % síly");
+			R.Dirt.Num() ? TEXT("Prodejte zbývající hlínu.") : InTransit ? TEXT("Počkej na vyložení posledního nákladu.") :
+			TEXT("[N]  Nová hora  •  lžička, 0 Kč, bez party a robotů  •  talenty zůstávají, +25 % síly");
 	}
 	else if (Full) Hint = TEXT("Není místo na další hlínu. Prodejte náklad u výkupu.");
 	else if (Intro && CanDig) Hint = TEXT("Drž levé tlačítko myši. Za 4 prodané hroudy si koupíš krumpáč.");
@@ -399,8 +419,8 @@ void AKopHUD::DrawHUD()
 	{
 		const bool Voted = (G->Votes & (1<<Side)) != 0;
 		const TCHAR* Vote = Voted ? TEXT("[N]  Zrušit náš hlas") : G->Votes ? TEXT("[N]  Potvrdit návrh soupeře") : TEXT("[N]  Navrhnout nový závod");
-		const TCHAR* Reset = G->Winner<0 ? TEXT("Oba týmy přijdou o výbavu, roboty i peníze. Bez bonusu za horu.") :
-			TEXT("Oba týmy začnou se lžičkou, bez robotů a peněz.");
+		const TCHAR* Reset = G->Winner<0 ? TEXT("Ztratíte partu, výbavu, roboty i peníze. Bez bonusu.") :
+			TEXT("Začnete se lžičkou, bez party, robotů a peněz.");
 		Panel(Mid-482*U,H-42*U,964*U,36*U,Ink);
 		Text(FString::Printf(TEXT("%s    •    %s"),Vote,Reset),Mid,H-37*U,19,Gold,.5f);
 	}
@@ -526,11 +546,12 @@ TSharedRef<SWidget> AKopPC::PauseMenu()
 		TEXT("U výkupu    1–4   výbava     /     5–6   vrták a vozík\n")
 		TEXT("R   zastavit či spustit vrták     /     F   poslat vozík k výkupu\n")
 		TEXT("H   zaparkovat vozík po vyložení nebo ho znovu vyslat\n")
-		TEXT("B   flotila odkudkoli     /     1–8   vybrat typ     /     Enter   koupit\n")
+		TEXT("B   flotila     /     V   parta a výbava     /     1–8   výběr     /     Enter   nákup\n")
+		TEXT("U   výcvik či výzkum     /     Q   odstřel po 4 zásazích zlata s roznětkou\n")
 		TEXT("T   talenty a zakázka party     /     1–6   investovat bod"), 14, CWhite, false)];
 	V->AddSlot().AutoHeight().Padding(0,0,0,14)[Txt(Race ?
-		TEXT("Vlastní tunel, peníze i roboti. Vyhraje první tým venku. U výkupu [N] navrhne nebo zruší restart. Oba hlasy do 45 s spustí novou horu bez výbavy, robotů a peněz. Před cílem bez bonusu.") :
-		TEXT("[N] za východem zahájí další horu. Zůstanou ti talenty, úroveň a body. Začneš se lžičkou, bez peněz a robotů, s bonusem +25 % k základní síle."), 13, CDim, false)];
+		TEXT("Vlastní tunel, peníze i roboti. Vyhraje první tým venku. U výkupu [N] navrhne nebo zruší restart. Oba hlasy do 45 s spustí novou horu bez party, výbavy, robotů a peněz. Před cílem bez bonusu.") :
+		TEXT("[N] za východem zahájí další horu. Zůstanou ti talenty, úroveň a body. Začneš se lžičkou, bez party, peněz a robotů, s bonusem +25 % k základní síle."), 13, CDim, false)];
 	V->AddSlot().AutoHeight().Padding(0, 0, 0, 8)[Button(TEXT("Zpátky do práce"), [this] { CloseMenu(); }, true)];
 	V->AddSlot().AutoHeight()[Button(HasAuthority() ? TEXT("Uložit a odejít do menu") : TEXT("Odpojit se"), [this] { Leave(); })];
 	return SNew(SOverlay) + SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[SNew(SBox).WidthOverride(700)[SNew(SBorder).BorderImage(Card()).Padding(FMargin(32, 26))[V]]];
@@ -615,7 +636,19 @@ void AKopPC::SetupInputComponent()
 	On(EKeys::SpaceBar, [this](AKopChar* C) { if (!bTalents && !bFleet) C->Jump(); });
 	On(EKeys::SpaceBar, [](AKopChar* C) { C->StopJumping(); }, IE_Released);
 	On(EKeys::T, [this](AKopChar* C){ bFleet = false; bTalents = !bTalents; C->bFire = false; C->StopJumping(); });
-	On(EKeys::B, [this](AKopChar* C){ bTalents = false; bFleet = !bFleet; C->bFire = false; C->StopJumping(); });
+	auto Management = [&](FKey Key, bool bPeople)
+	{
+		On(Key,[this,bPeople](AKopChar* C)
+		{
+			bTalents = false;
+			bFleet = !bFleet || bCrew!=bPeople;
+			bCrew = bPeople;
+			C->bFire = false;
+			C->StopJumping();
+		});
+	};
+	Management(EKeys::B,false);
+	Management(EKeys::V,true);
 	auto Gameplay = [&](FKey K, int32 Action)
 	{
 		On(K, [this,Action](AKopChar* C){ if (!bTalents && !bFleet) C->ServerUse(Action); });
@@ -625,22 +658,33 @@ void AKopPC::SetupInputComponent()
 	Gameplay(EKeys::R,8);
 	Gameplay(EKeys::F,9);
 	Gameplay(EKeys::H,16);
+	Gameplay(EKeys::Q,18);
 	const FKey Numbers[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight };
 	for (int i=0; i<8; ++i)
 		On(Numbers[i], [this,i](AKopChar* C)
 		{
-			if (bFleet) { FleetRow = i; return; }
+			if (bFleet) { (bCrew ? CrewRow : FleetRow) = i; return; }
 			if (i >= 6) return;
 			if (bTalents) C->ServerUse(10+i);
 			else if (C->AtCounter()) C->ServerUse(i<4 ? i+1 : i+2);
 		});
-	On(EKeys::Up, [this](AKopChar*){ if (bFleet) FleetRow = (FleetRow+7)%8; });
-	On(EKeys::Down, [this](AKopChar*){ if (bFleet) FleetRow = (FleetRow+1)%8; });
+	auto SelectRow = [this](int Step)
+	{
+		if (!bFleet) return;
+		int32& Row = bCrew ? CrewRow : FleetRow;
+		Row = (Row+Step+8)%8;
+	};
+	On(EKeys::Up, [SelectRow](AKopChar*){ SelectRow(-1); });
+	On(EKeys::Down, [SelectRow](AKopChar*){ SelectRow(1); });
 	auto FleetCommand = [&](FKey K, int32 Action, bool bUseSelection = true)
 	{
 		On(K, [this,Action,bUseSelection](AKopChar* C)
 		{
-			if (bFleet) C->ServerUse(Action + (bUseSelection ? FleetRow : 0));
+			if (!bFleet) return;
+			if (!bCrew) C->ServerUse(Action + (bUseSelection ? FleetRow : 0));
+			else if (Action==20) C->ServerUse(70+CrewRow);
+			else if (Action==30 && CrewRow<4) C->ServerUse(80+CrewRow);
+			else if (Action==40 && CrewRow<2) C->ServerUse(90+CrewRow);
 		});
 	};
 	FleetCommand(EKeys::Enter,20);

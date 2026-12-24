@@ -41,9 +41,9 @@ namespace
 		if (F.Demand()>F.Supply()) return F.Total()>=F.Required(5) ?
 			TEXT("Odběr převyšuje výrobu. Posil generátory [6] nebo vypni nepotřebné roboty klávesou [X].") :
 			TEXT("Málo proudu. Vypni nepotřebné roboty klávesou [X], dokud neodemkneš generátory [6].");
-		if (!F.Active(1) && !(R.Cart && !R.bCartParked))
+		if (!F.Active(1) && !(R.Cart && !R.bCartParked) && (!R.Crew.Owned[FShiftCrew::Porter] || R.Crew.bStandBy))
 			return TEXT("Chybí odvoz. Nasaď kurýry [2], jinak budeš muset nosit hlínu k výkupu v batohu.");
-		if (!F.Active(0) && !F.Active(7) && !(R.Drill && !R.bDrillPaused))
+		if (!F.Active(0) && !F.Active(7) && !(R.Drill && !R.bDrillPaused) && (!R.Crew.Owned[FShiftCrew::Miner] || R.Crew.bRest))
 			return TEXT("Těžba čeká na tebe. Nasaď horníky [1] nebo kopej sám.");
 		if (Loose>Mountain::GroundLimit/2)
 			return TEXT("Na zemi se hromadí hlína. Vylepši kurýry [2] klávesou [U] nebo kup další.");
@@ -85,7 +85,7 @@ void AKopHUD::DrawFleet(const FMountainRun& R, AKopPC* PC)
 		Label(FString::Printf(TEXT("%s   /   Soupeř  %lld.%09lld %%"),Side ? TEXT("ZÁPAD") : TEXT("VÝCHOD"),
 			Rival.Dug/1000000000LL,Rival.Dug%1000000000LL),416,30,18,Gold);
 	}
-	Label(TEXT("[T]  Talenty      [B] / [Esc]  Zavřít"),1232,28,19,Dim,1);
+	Label(TEXT("[V] Parta    [T] Talenty    [Esc] Zavřít"),1232,28,19,Dim,1);
 
 	Box(28,78,1204,96,Slate);
 	auto Metric = [&](float Left, const TCHAR* Title, const FString& Value, FLinearColor Color)
@@ -184,7 +184,7 @@ void AKopHUD::DrawFleet(const FMountainRun& R, AKopPC* PC)
 	Command(513,F.Enabled[Row] ? TEXT("[X]  Vypnout typ") : TEXT("[X]  Zapnout typ"),
 		FString::Printf(TEXT("Zapnuto   %d / %d"),F.Active(Row),F.Counts[Row]),F.Counts[Row]>0);
 	const TCHAR* Priorities[] = { TEXT("Nejbližší hrouda"),TEXT("Nejdřív zlato"),TEXT("Nejdřív nejdražší") };
-	Command(558,TEXT("[P]  Priorita kurýrů"),Priorities[F.Priority],true);
+	Command(558,TEXT("[P]  Priorita odvozu"),Priorities[F.Priority],true);
 	const FString Boost = F.Boost>0 ? FString::Printf(TEXT("Aktivní ještě %d s"),FMath::CeilToInt(F.Boost)) :
 		F.Cooldown>0 ? FString::Printf(TEXT("Za %d s"),FMath::CeilToInt(F.Cooldown)) :
 		FString::Printf(TEXT("%.1f s   •   %lld dílů"),F.BoostDuration(),F.BoostCost()).Replace(TEXT("."),TEXT(","));
@@ -193,6 +193,7 @@ void AKopHUD::DrawFleet(const FMountainRun& R, AKopPC* PC)
 
 	int Load = R.Bag(Mountain::HaulerId);
 	for (const FFleetRoute& Route : F.Routes) Load += Route.Load;
+	for (const FFleetRoute& Route : R.Crew.Porters) Load += Route.Load;
 	Box(28,712,1204,2,Track);
 	Label(FString::Printf(TEXT("Na zemi   %d / %d"),Loose,Mountain::GroundLimit),28,733,19,White);
 	Label(FString::Printf(TEXT("Na cestě   %d"),Load),243,733,19,White);
