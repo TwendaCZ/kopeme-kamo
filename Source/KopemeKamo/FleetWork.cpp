@@ -107,12 +107,12 @@ void AMountainSide::SimulateFleet(float Dt)
 	{
 		F.Scan = FMath::Min(100.f,F.Scan+Dt*F.Rate(2));
 		F.Work = FMath::Min(2.f,F.Work+Dt*F.Rate(0));
-		F.Blast = FMath::Min(1.f,F.Blast+Dt*F.Rate(7));
+		F.Blast = FMath::Min(1.1f,F.Blast+Dt*F.Rate(7));
 		int Free = FMath::Min(Mountain::GroundLimit-Run.Bag(-1),Mountain::MaxLoose-Run.Dirt.Num())-4;
 		const int64 Base = Mountain::Power(Run.Levels[0],Run.Escapes);
 		if (F.Active(7) && F.Blast >= 1 && Free > 0)
 		{
-			F.Blast = 0;
+			F.Blast -= 1.f;
 			Excavate(FVector(Mountain::Face(Run.Dug),0,140),true,Base*12,false,true);
 			--Free;
 			bDirty = true;
@@ -134,9 +134,12 @@ void AMountainSide::SimulateFleet(float Dt)
 	// Couriers have their own physical cargo. A clod leaves the ground exactly
 	// once, then remains in the route save until the vehicle reaches the dock.
 	TBitArray<> Taken(false,Run.Dirt.Num());
+	TBitArray<> Picked(false,Run.Dirt.Num());
+	int Unclaimed = Run.Bag(-1);
+	bool bCollected = false;
 	// Share reservations between the two professions so a courier and a
 	// porter never head for the same clod. One route owns each collected load.
-	auto MoveLoad = [&](FFleetRoute& Route, bool bActive, float Speed, int Capacity, bool bPorter)
+	auto MoveLoad = [&](FFleetRoute& Route, bool bActive, float Speed, int Capacity, bool bPorter, int Preferred)
 	{
 		if (!bActive && (Route.Load || !Route.Pos.Equals(FleetDock,1.))) Route.bReturning = true;
 		if (Route.Load >= Capacity) Route.bReturning = true;
@@ -154,13 +157,17 @@ void AMountainSide::SimulateFleet(float Dt)
 			return;
 		}
 		if (!bActive) return;
-		const int i = SelectCargo(Run,Route.Pos,Taken);
+		// Reuse the initial pick unless a closer carrier got there first.
+		int i = INDEX_NONE;
+		if (Unclaimed)
+			i = Preferred!=INDEX_NONE && !Taken[Preferred] ? Preferred : SelectCargo(Run,Route.Pos,Taken);
 		if (i == INDEX_NONE)
 		{
 			if (Route.Load && (Run.Outside() || (Route.Wait += Dt) >= 1.4f)) Route.bReturning = true;
 			return;
 		}
 		Taken[i] = true;
+		--Unclaimed;
 		const FMountainClod& D = Run.Dirt[i];
 		const FVector Target(D.Pos.X,D.Pos.Y,0);
 		Route.Pos = FMath::VInterpConstantTo(Route.Pos,Target,Dt,Speed);
@@ -169,15 +176,47 @@ void AMountainSide::SimulateFleet(float Dt)
 		Route.Value += D.Value;
 		if (D.bGold) ++Route.Gold;
 		Route.Wait = 0;
-		Run.Dirt.RemoveAt(i);
-		Taken.RemoveAt(i,1);
+		Picked[i] = true;
+		bCollected = true;
 		bDirty = true;
+	};
+	// A porter leaving the counter used to reserve the best clod even if a
+	// courier was right over it. Give the shortest pickup time first choice.
+	struct FPickup
+	{
+		FFleetRoute* Route;
+		float Speed;
+		int Capacity;
+		bool bPorter;
+		double TimeSquared;
+		int Preferred;
+	};
+	TArray<FPickup,TInlineAllocator<40>> Queue;
+	auto Dispatch = [&](FFleetRoute& Route, bool bActive, float Speed, int Capacity, bool bPorter)
+	{
+		if (!bActive || Route.bReturning || Route.Load>=Capacity || !Unclaimed)
+		{
+			MoveLoad(Route,bActive,Speed,Capacity,bPorter,INDEX_NONE);
+			return;
+		}
+		const int Pick = SelectCargo(Run,Route.Pos,Taken);
+		if (Pick==INDEX_NONE) return;
+		const double ETA = FVector::DistSquared(Route.Pos,Run.Dirt[Pick].Pos)/(Speed*Speed);
+		int At = Queue.Num();
+		while (At>0 && Queue[At-1].TimeSquared>ETA) --At;
+		Queue.Insert(FPickup{&Route,Speed,Capacity,bPorter,ETA,Pick},At);
 	};
 	const float Speed = F.CourierSpeed();
 	for (FFleetRoute& Route : Run.Crew.Porters)
-		MoveLoad(Route,!Run.Crew.bStandBy,Run.Crew.Pace(),Run.Crew.Capacity(),true);
+		Dispatch(Route,!Run.Crew.bStandBy,Run.Crew.Pace(),Run.Crew.Capacity(),true);
 	for (FFleetRoute& Route : F.Routes)
-		MoveLoad(Route,F.Active(1)>0,Speed,F.CargoCap(),false);
+		Dispatch(Route,F.Active(1)>0,Speed,F.CargoCap(),false);
+	for (const FPickup& Job : Queue)
+		MoveLoad(*Job.Route,true,Job.Speed,Job.Capacity,Job.bPorter,Job.Preferred);
+	// Keep every reservation index stable until all routes have been serviced.
+	if (bCollected)
+		for (int I=Run.Dirt.Num()-1; I>=0; --I)
+			if (Picked[I]) Run.Dirt.RemoveAt(I);
 	if (bDirty) Refresh();
 	if (!bOpen && Run.Outside()) if (AKopGameMode* GM = AKopGameMode::Get(this)) GM->Save();
 }

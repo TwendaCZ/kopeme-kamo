@@ -23,8 +23,8 @@ namespace
 		{ 32,    0,     140,  171,     8,  16,   1,    0.f  },  // Courier
 		{ 12,    3,    1300,  365,    18,  32,   2,    .09f },  // Scanner
 		{ 12,    7,    5500,  320,    24,  40,   2,    .24f },  // Refiner
-		{ 12,   12,   26000,  280,    32,  48,   1,   1.6f  },  // Mechanic
-		{ 12,   16,   90000,  245,    40,  60,   0,  15.f   },  // Generator
+		{ 12,    9,   16000,  280,    32,  48,   1,   1.6f  },  // Mechanic
+		{ 12,   12,   52000,  245,    40,  60,   0,  15.f   },  // Generator
 		{ 12,   24,  500000,  206,    64,  72,   3,    .30f },  // Fabricator
 		{ 12,   40, 6000000,  176,   100, 100,   5,    .035f}   // Demolition
 	};
@@ -123,7 +123,7 @@ int64 FRobotFleet::UpgradeCost(int Role) const
 {
 	if (!IsFleetRole(Role) || Tiers[Role] >= MaxTier) return 0;
 	int64 Cost = FleetSpecs[Role].Research;
-	for (int N = 0; N < Tiers[Role]; ++N) Cost *= 5;
+	for (int N = 0; N < Tiers[Role]; ++N) Cost *= 3;
 	return Cost;
 }
 
@@ -204,6 +204,9 @@ float FRobotFleet::Rate(int Role) const
 	const float Base = BaseRate(Role);
 	// Generators supply the grid independently. Efficiency itself needs Supply().
 	if (!Base || Role == 5) return Base;
+	// Cooling must be able to recover from a temporary heat spike.
+	// An electricity shortage can still slow the fans.
+	if (Role == 4) return Base * FMath::Clamp(Supply()/FMath::Max(1.f,Demand()),.3f,1.f);
 	const float Effective = Base * Efficiency();
 	if (Role == 0) return FMath::Min(15.f, Effective);
 	if (Role == 7) return FMath::Min(1.f, Effective);

@@ -3,13 +3,6 @@
 
 namespace
 {
-	FString CrewMoney(int64 Value)
-	{
-		FString Out = FString::Printf(TEXT("%lld"),Value);
-		for (int I=Out.Len()-3; I>0; I-=3) Out.InsertAt(I,TEXT(' '));
-		return Out+TEXT(" Kč");
-	}
-
 	FString CrewBenefit(const FShiftCrew& C, int Row)
 	{
 		switch (Row)
@@ -54,7 +47,7 @@ void AKopHUD::DrawCrew(const FMountainRun& R, AKopPC* PC)
 	Label(TEXT("[B]  Flotila      [T]  Talenty      [V] / [Esc]  Zavřít"),1192,30,19,Dim,1);
 	Box(28,85,1164,85,Slate);
 	Label(TEXT("POKLADNA"),46,94,16,Dim);
-	Label(CrewMoney(R.Cash),46,121,22,White);
+	Label(Mountain::Money(R.Cash),46,121,22,White);
 	Label(TEXT("DÍLY NA VÝCVIK"),399,94,16,Dim);
 	Label(FString::Printf(TEXT("%lld"),R.Fleet.Parts),399,121,22,Mint);
 	Label(TEXT("ZÁBĚRY KOPÁČŮ"),652,94,16,Dim);
@@ -78,7 +71,7 @@ void AKopHUD::DrawCrew(const FMountainRun& R, AKopPC* PC)
 		Label(FShiftCrew::Name(I),93,Top+11,20,White);
 		Label(FString::Printf(TEXT("%d / %d"),C.Owned[I],C.Limit(I)),350,Top+11,19,White,1);
 		const int64 Ask = C.Price(I);
-		Label(Ask ? CrewMoney(Ask) : FString(TEXT("Maximum")),606,Top+11,19,Ask && Ask<=R.Cash ? Mint : Dim,1);
+		Label(Ask ? Mountain::Money(Ask) : FString(TEXT("Maximum")),606,Top+11,19,Ask && Ask<=R.Cash ? Mint : Dim,1);
 	}
 	const TCHAR* Purpose[] = {
 		TEXT("Kope silou tvého nástroje i bez proudu."), TEXT("Sbírá hroudy a nosí je k výkupu."),
@@ -94,7 +87,7 @@ void AKopHUD::DrawCrew(const FMountainRun& R, AKopPC* PC)
 	};
 	const TCHAR* Training[] = {
 		TEXT("+25 % základního tempa"), TEXT("+1 místo a +0,45 m/s"),
-		TEXT("+5 bodů k bonusu za předáka"), TEXT("+1 bod k bonusu za obchodníka")
+		TEXT("+3 body k bonusu za předáka"), TEXT("+1 bod k bonusu za obchodníka")
 	};
 	Box(648,192,544,510,Slate);
 	Box(648,192,544,4,Accent);
@@ -112,7 +105,7 @@ void AKopHUD::DrawCrew(const FMountainRun& R, AKopPC* PC)
 	}
 	Box(672,427,496,50,Ready ? FLinearColor(.035f,.18f,.155f) : Track);
 	Label(!Price ? TEXT("Maximum") : People ? TEXT("[Enter]  Najmout") : TEXT("[Enter]  Koupit"),686,439,19,Ready ? White : Dim);
-	if (Price) Label(Ready ? CrewMoney(Price) : TEXT("Chybí ")+CrewMoney(Price-R.Cash),1154,439,18,Ready ? Mint : Gold,1);
+	if (Price) Label(Ready ? Mountain::Money(Price) : TEXT("Chybí ")+Mountain::Money(Price-R.Cash),1154,439,18,Ready ? Mint : Gold,1);
 	if (People)
 	{
 		Label(FString::Printf(TEXT("[U]  Výcvik    %d / 4"),C.Training[Row]),672,501,20,White);
@@ -122,7 +115,7 @@ void AKopHUD::DrawCrew(const FMountainRun& R, AKopPC* PC)
 		if (Row<2 && C.Owned[Row])
 			Label((Row==0 ? C.bRest : C.bStandBy) ? TEXT("[X] Obnovit práci") : TEXT("[X] Pozastavit práci"),672,615,20,Gold);
 		if (Row==2) Label(FString::Printf(TEXT("Zbývá %d s povzbuzení"),FMath::CeilToInt(C.Rush)),672,615,19,Gold);
-		if (Row==3) Label(TEXT("Vyděláno navíc   ")+CrewMoney(C.Commission),672,615,19,Gold);
+		if (Row==3) Label(TEXT("Vyděláno navíc   ")+Mountain::Money(C.Commission),672,615,19,Gold);
 	}
 	else if (Row==FShiftCrew::Blaster)
 	{

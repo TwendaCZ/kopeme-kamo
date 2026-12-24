@@ -7,19 +7,20 @@ namespace
 		const TCHAR* Title;
 		int Cap;
 		int Base;
-		int Factor;
+		int FirstIncrease;
+		int LaterIncrease;
 		int Lessons;
 	};
 
 	constexpr FCrewOffer CrewShop[] = {
-		{TEXT("Kopáč"),       8,  48,  6, 18},
-		{TEXT("Nosič"),       8,  32,  6, 14},
-		{TEXT("Předák"),      4, 420, 26, 42},
-		{TEXT("Obchodník"),   4, 950, 32, 60},
-		{TEXT("Hrábě"),       5,  24, 14,  0},
-		{TEXT("Čelovka"),     5,  65, 16,  0},
-		{TEXT("Běžecké boty"),5, 120, 19,  0},
-		{TEXT("Roznětka"),    5, 280, 24,  0}
+		{TEXT("Kopáč"),       8,  48,  6, 12, 18},
+		{TEXT("Nosič"),       8,  32,  6, 12, 14},
+		{TEXT("Předák"),      4, 420, 26, 68, 42},
+		{TEXT("Obchodník"),   4, 950, 32, 76, 60},
+		{TEXT("Hrábě"),       5,  24, 14, 30,  0},
+		{TEXT("Čelovka"),     5,  65, 16, 32,  0},
+		{TEXT("Běžecké boty"),5, 120, 19, 36,  0},
+		{TEXT("Roznětka"),    5, 280, 24, 42,  0}
 	};
 	static_assert(UE_ARRAY_COUNT(CrewShop)==FShiftCrew::Slots);
 }
@@ -31,7 +32,7 @@ int64 FShiftCrew::Price(int Row) const
 {
 	if (!Owned.IsValidIndex(Row) || Owned[Row]>=Limit(Row)) return 0;
 	int64 Cost = CrewShop[Row].Base;
-	for (int I=0; I<Owned[Row]; ++I) Cost *= CrewShop[Row].Factor;
+	for (int I=0; I<Owned[Row]; ++I) Cost *= (I ? CrewShop[Row].LaterIncrease : CrewShop[Row].FirstIncrease);
 	return Cost;
 }
 
@@ -113,6 +114,6 @@ bool AMountainSide::DigCrew(float Dt)
 	C.Work -= 1.f;
 	const int I = int(C.Cuts % C.Owned[FShiftCrew::Miner]);
 	++C.Cuts;
-	Excavate(FVector(Mountain::Face(Run.Dug),(I%2 ? -1 : 1)*(190-I/2*42),66),true,C.Strike(Run.Power()));
+	Excavate(FVector(Mountain::Face(Run.Dug),C.WorkY(I,Run.Drill>0),66),true,C.Strike(Run.Power()));
 	return true;
 }

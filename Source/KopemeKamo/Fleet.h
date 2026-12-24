@@ -45,11 +45,17 @@ struct FShiftCrew
 	int Capacity() const { return 2 + Training[Porter]; }
 	float Pace() const { return 270.f + 45.f*Training[Porter]; }
 	float Rate() const { return Owned[Miner]*(1.f+.25f*Training[Miner])/5.f; }
-	int RallyPercent() const { return Owned[Foreman]*(15+5*Training[Foreman]); }
+	int RallyPercent() const { return Owned[Foreman]*(12+3*Training[Foreman]); }
 	int Margin() const { return Owned[Broker]*(5+Training[Broker]); }
+	static int WorkY(int Index, bool bDrill)
+	{
+		// Leave room for the original tracked drill on the left.
+		static constexpr int WithRig[] = {192,-198,154,-98,116,-60,78,40};
+		return bDrill ? WithRig[Index] : (Index%2 ? -1 : 1)*(190-Index/2*42);
+	}
 	int Reach() const { return 235+35*Owned[Rake]; }
 	int Radius() const { return 38+5*Owned[Lamp]; }
-	int BlastPower() const { return Owned[Blaster] ? 2+3*Owned[Blaster] : 0; }
+	int BlastPower() const { return Owned[Blaster] ? 3+2*Owned[Blaster] : 0; }
 	int64 Strike(int64 Base) const { return Rush>0 ? (Base*(100+RallyPercent())+50)/100 : Base; }
 };
 

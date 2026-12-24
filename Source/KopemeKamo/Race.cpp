@@ -43,14 +43,21 @@ void AKopState::FinishRace()
 		Votes = 0;
 		MultiToast(TEXT("Návrh nového závodu vypršel."),2);
 	}
-	if (Winner >= 0 || !East || !West || (!East->Run.Outside() && !West->Run.Outside())) return;
-	double Best = -1.;
+	if (Winner >= 0 || !East || !West) return;
+	// Compare the fraction of this server tick each runner needed to reach
+	// the stripe. A faster runner can end farther ahead yet cross second.
+	double First = 2.;
 	for (TActorIterator<AKopChar> It(GetWorld()); It; ++It)
 	{
-		if (!It->GetController() || !ForSide(It->Side).Outside()) continue;
-		const double PastLine = Mountain::WorldPoint(It->GetActorLocation(),It->Side).X - Mountain::Exit;
-		if (PastLine < 0 || PastLine <= Best) continue;
-		Best = PastLine;
+		if (!It->GetController()) continue;
+		const double X = Mountain::WorldPoint(It->GetActorLocation(),It->Side).X;
+		const double Prev = It->bExitSample ? It->PreviousExitX : X;
+		It->PreviousExitX = X;
+		It->bExitSample = true;
+		if (X < Mountain::Exit || !ForSide(It->Side).Outside()) continue;
+		const double Crossing = Prev>=Mountain::Exit ? 0. : (Mountain::Exit-Prev)/(X-Prev);
+		if (Crossing>=First) continue;
+		First = Crossing;
 		Winner = It->Side;
 	}
 	if (Winner < 0) return;
@@ -130,6 +137,7 @@ void AKopState::RestartRace(bool bPrestige)
 	{
 		const int Team = It->Side;
 		const FRotator Facing(0,Team ? 180 : 0,0);
+		It->bExitSample = false;
 		It->GetCharacterMovement()->StopMovementImmediately();
 		It->SetActorLocationAndRotation(Mountain::WorldPoint(FVector(-95,Slots[Team]++*96,100),Team),Facing,
 			false,nullptr,ETeleportType::TeleportPhysics);
@@ -160,11 +168,12 @@ void AKopState::UpdateStart()
 			if (const AKopPC* PC = Cast<AKopPC>(It->GetController()))
 				if (PC->bRaceReady) Teams |= 1 << It->Side;
 		if (Teams != 3) return;
-		LaunchAt = Now+3.f;
+		// Resuming a completed duel should show the result, not a fresh countdown.
+		LaunchAt = Winner>=0 ? Now : Now+3.f;
 	}
 	const int Seconds = FMath::Max(0,FMath::CeilToInt(LaunchAt-Now));
 	if (StartIn == Seconds) return;
 	StartIn = Seconds;
 	ForceNetUpdate();
-	if (!StartIn) MultiToast(TEXT("Start! První, kdo vyběhne ze svého tunelu, vyhrává."),1);
+	if (!StartIn && Winner<0) MultiToast(TEXT("Start! První, kdo vyběhne ze svého tunelu, vyhrává."),1);
 }

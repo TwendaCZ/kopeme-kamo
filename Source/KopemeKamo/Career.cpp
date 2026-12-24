@@ -5,12 +5,13 @@ int FMountainRun::NeedXP() const
 	// A full first bag gives 4 dig XP and 12 sale XP. Keep even very
 	// long-running careers within the signed 32-bit save field.
 	const int N = Rank > 17000 ? 17000 : Rank - 1;
-	return 16 + 32 * N + 7 * N * N;
+	const int Later = FMath::Max(0,N-9);
+	return 16 + 32 * N + 7 * N * N - 2 * Later * Later;
 }
 
 void FMountainRun::GainXP(int Amount)
 {
-	if (Amount <= 0) return;
+	if (Amount < 0) return;
 	int64 Total = int64(XP) + Amount;
 	while (Total >= NeedXP())
 	{

@@ -33,6 +33,13 @@ namespace Mountain
 	{
 		return Side ? FVector(2*Counter-P.X,-P.Y,P.Z) : P;
 	}
+	inline FString Number(int64 Value)
+	{
+		FString Out = FString::Printf(TEXT("%lld"),Value);
+		for (int I=Out.Len()-3; I>0; I-=3) Out.InsertAt(I,TEXT(' '));
+		return Out;
+	}
+	inline FString Money(int64 Value) { return Number(Value)+TEXT(" Kč"); }
 	inline const FLinearColor FleetColors[] = { {1.f,.57f,.035f}, {.035f,.88f,.63f}, {.56f,.29f,1.f}, {1.f,.37f,.12f}, {.10f,.70f,1.f}, {.58f,.96f,.12f}, {1.f,.25f,.58f}, {1.f,.085f,.06f} };
 	inline const FMountainSeam Seams[] = {
 		{100, 20, TEXT("Měděná žíla"), {.94f,.31f,.09f}},
@@ -117,7 +124,7 @@ struct FMountainRun
 		if (Sold < 0 || Sold > Dug || VeinSequence < 0 || VeinSequence > Dug) return false;
 		if (OrderIndex < 0 || OrderProgress < 0 || OrderProgress >= OrderGoal()) return false;
 		if (OrderRate < 0 || OrderRate > Mountain::Goal) return false;
-		for (int i=0; i<4; ++i) if (Levels[i]<0 || Levels[i]>Mountain::Limit(i)) return false;
+		for (int i=0; i<4; ++i) if (Levels[i]<0 || Levels[i]>Mountain::SavedLimit(i)) return false;
 		if (Drill < 0 || Drill > 10 || Cart < 0 || Cart > 10 || Talents.Num() != 6) return false;
 		if (Rank < 1 || XP < 0 || Points < 0 || Points >= Rank) return false;
 		for (int32 T : Talents) if (T < 0 || T > 10) return false;
@@ -236,6 +243,7 @@ public:
 	void RecordSale(int Count, int Gold, bool bCart);
 	UPROPERTY() UProceduralMeshComponent* Vein = nullptr;
 	UPROPERTY() TArray<UProceduralMeshComponent*> Nuggets;
+	int32 RenderedRadius = 0;
 	int32 RenderedLayer = -1;
 	int64 RenderedDug = -1;
 	bool bAugerRunning = false;
@@ -328,6 +336,9 @@ public:
 	UPROPERTY() TArray<UProceduralMeshComponent*> PickVis;
 	UPROPERTY(ReplicatedUsing = OnRep_Color) int32 ColorIx = -1;
 	bool bBuilt = false, bFire = false;
+	// Only used by the server to resolve same-tick finishes.
+	double PreviousExitX = 0.;
+	bool bExitSample = false;
 	float SwingT = 9, LastSwing = -9, StepDist = 0, SrvSwing = -9, Close = 1, Shake = 0;
 	int32 PickBuilt = -1;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;

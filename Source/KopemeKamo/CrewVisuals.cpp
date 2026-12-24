@@ -74,6 +74,12 @@ void AMountainSide::AnimateCrew(float Dt)
 {
 	const FShiftCrew& C = Run.Crew;
 	constexpr int Count = 24;
+	if (!C.Size())
+	{
+		for (auto* Worker : Workers)
+			if (Worker && Worker->IsVisible()) Worker->SetVisibility(false,true);
+		return;
+	}
 	if (Workers.IsEmpty())
 	{
 		Workers.SetNumZeroed(Count);
@@ -107,7 +113,7 @@ void AMountainSide::AnimateCrew(float Dt)
 		bool Carrying = false;
 		if (Job==FShiftCrew::Miner)
 		{
-			P = FVector(Wall-65.,S*(190-I/2*42),1.);
+			P = FVector(Wall-65.,C.WorkY(I,Run.Drill>0),1.);
 			Swing = Dig ? 22.f+43.f*FMath::Sin(Phase*(1.3f+.18f*C.Training[0])) : -32.f;
 		}
 		else if (Job==FShiftCrew::Porter)
@@ -170,8 +176,9 @@ void AMountainSide::AnimateCrew(float Dt)
 		if (Body->IsVisible()!=Visible) Body->SetVisibility(Visible,true);
 		if (!Visible) continue;
 		Body->SetRelativeLocationAndRotation(P,FRotator(0,Heading,0));
-		Tool->SetVisibility(Job!=FShiftCrew::Porter || Carrying);
-		Tool->SetRelativeRotation(FRotator(Swing,0,0));
+		const bool bShow = Job!=FShiftCrew::Porter || Carrying;
+		if (Tool->IsVisible()!=bShow) Tool->SetVisibility(bShow);
+		if (Job!=FShiftCrew::Porter) Tool->SetRelativeRotation(FRotator(Swing,0,0));
 		if (Job==FShiftCrew::Porter)
 		{
 			LeftBoots[Slot]->SetRelativeRotation(FRotator(Stride,0,0));

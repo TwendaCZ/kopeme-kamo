@@ -48,7 +48,10 @@ FString FMountainRun::OrderName() const
 int FMountainRun::OrderGoal() const
 {
 	const FDeliveryOrder& Job = CurrentOrder(OrderIndex);
-	return Job.Start + Job.Growth * FMath::Min(18,OrderIndex / int32(UE_ARRAY_COUNT(Orders)));
+	// A personal delivery should fit into one developed backpack.
+	// Preserve an older, longer order if it already exceeds the new target.
+	const int Cycles = Job.Kind==EDelivery::Backpack && OrderProgress<36 ? 10 : 18;
+	return Job.Start + Job.Growth * FMath::Min(Cycles,OrderIndex / int32(UE_ARRAY_COUNT(Orders)));
 }
 
 int FMountainRun::OrderXP() const
@@ -73,14 +76,16 @@ void AMountainSide::RecordSale(int Count, int Gold, bool bCart)
 		return;
 	}
 
+	int Progress = Run.OrderProgress;
 	switch (CurrentOrder(Run.OrderIndex).Kind)
 	{
-		case EDelivery::Gold: Run.OrderProgress += Gold; break;
-		case EDelivery::Backpack: if (!bCart) Run.OrderProgress += Count; break;
-		case EDelivery::Any: Run.OrderProgress += Count; break;
+		case EDelivery::Gold: Progress += Gold; break;
+		case EDelivery::Backpack: if (!bCart) Progress += Count; break;
+		case EDelivery::Any: Progress += Count; break;
 	}
-	if (Run.OrderProgress < Run.OrderGoal())
+	if (Progress < Run.OrderGoal())
 	{
+		Run.OrderProgress = Progress;
 		if (Run.Outside() && Run.Dirt.IsEmpty() && !Run.InTransit()) Run.OrderRate = 0;
 		return;
 	}
@@ -88,7 +93,7 @@ void AMountainSide::RecordSale(int Count, int Gold, bool bCart)
 	const int Bonus = Run.OrderXP();
 	Run.Cash += Pay;
 	Award(Bonus);
-	MultiToast(FString::Printf(TEXT("Zakázka splněna   •   +%lld Kč   •   +%d XP"),Pay,Bonus),1);
+	MultiToast(FString::Printf(TEXT("Zakázka splněna   •   +%s   •   +%d XP"),*Mountain::Money(Pay),Bonus),1);
 	MultiSfx(TEXT("S_Buy"),FVector(-190,100,100),.48f,1.26f);
 	++Run.OrderIndex;
 	Run.OrderProgress = 0;

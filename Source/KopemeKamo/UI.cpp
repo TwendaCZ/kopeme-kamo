@@ -72,7 +72,7 @@ static FString ShopEffect(const FMountainRun& R, const FMountainRun& Next, int R
 	if (!CanUpgrade && Row < 4) return TEXT("Nejvyšší stupeň");
 	switch (Row)
 	{
-	case 0: return FString::Printf(TEXT("%lld → %lld za záběr"),R.Power(),R.PowerAt(R.Levels[0]+1));
+	case 0: return FString::Printf(TEXT("%s → %s za záběr"),*Mountain::Number(R.Power()),*Mountain::Number(R.PowerAt(R.Levels[0]+1)));
 	case 1: return FString::Printf(TEXT("Kapacita batohu   %d → %d"),R.Capacity(),Next.Capacity());
 	case 2: return FString::Printf(TEXT("%.2f → %.2f záběrů za sekundu"),1./R.SwingDelay(),1./Next.SwingDelay());
 	case 3: return FString::Printf(TEXT("%.2f → %.2f m/s"),R.WalkSpeed()/100.,Next.WalkSpeed()/100.);
@@ -101,8 +101,9 @@ void AKopHUD::DrawHUD()
 		Panel(Mid-400*U,H*.5f-112*U,800*U,224*U,Ink);
 		Text(Side ? TEXT("ZÁPAD   /   ORANŽOVÝ TUNEL") : TEXT("VÝCHOD   /   MODRÝ TUNEL"),Mid,H*.5f-88*U,23,Side ? West : East,.5f);
 		Text(G->StartIn < 0 ? FString(TEXT("Čekáme na oba hráče")) : FString::FromInt(G->StartIn),Mid,H*.5f-40*U,42,White,.5f);
-		Text(G->StartIn < 0 ? TEXT("[Esc]  Kód a připojení   •   Flotily čekají na start") :
-			TEXT("Vykopej tunel a jako první vyběhni na světlo!"),Mid,H*.5f+52*U,21,Mint,.5f);
+		const TCHAR* WaitHint = PC->HasAuthority() ? TEXT("[Esc]  Kód pro kámoše   •   Obě strany čekají") :
+			TEXT("Počkej na načtení obou tunelů.");
+		Text(G->StartIn < 0 ? WaitHint : TEXT("Vykopej tunel a jako první vyběhni na světlo!"),Mid,H*.5f+52*U,21,Mint,.5f);
 		return;
 	}
 	if (PC->bFleet)
@@ -115,6 +116,7 @@ void AKopHUD::DrawHUD()
 	const FVector P = Mountain::WorldPoint(C->GetActorLocation(),Side);
 	int64 Load;
 	const int Bag = R.Bag(C->ColorIx,&Load);
+	const int64 BagPay = R.SaleValue(Bag,Load);
 	const int L = R.Levels[0];
 	const TCHAR* Tool = L == 0 ? TEXT("Lžička") : L == 1 ? TEXT("Krumpáč") : L < 18 ? TEXT("Ocelový krumpáč") : L < 48 ? TEXT("Vrták") : TEXT("Diamantový vrták");
 	const bool Shop = C->AtCounter() && !PC->bTalents;
@@ -136,13 +138,16 @@ void AKopHUD::DrawHUD()
 		}
 	Panel(22*U,22*U,425*U,142*U,Ink);
 	Panel(42*U,107*U,385*U,4*U,Track);
-	Text(FString::Printf(TEXT("%lld.%09lld %%"),R.Dug/1000000000LL,R.Dug%1000000000LL),42*U,58*U,33,White);
+	Text(FString::Printf(TEXT("%lld,%09lld %%"),R.Dug/1000000000LL,R.Dug%1000000000LL),42*U,60*U,30,White);
 	if (Milestone)
 	{
 		// During the first trips a single swing barely moves the mountain percentage.
 		Text(FString::Printf(TEXT("HORA %d    /    %s"),R.Escapes+1,Milestone->Name),42*U,35*U,18,Gold);
 		Text(FString::Printf(TEXT("+%d XP"),Milestone->Bonus),427*U,35*U,18,Mint,1);
-		Text(FString::Printf(TEXT("Cíl %lld"),Milestone->Threshold),427*U,71*U,17,Dim,1);
+		const int64 Target = Milestone->Threshold;
+		const FString Label = Target>=1000000000 ? FString::Printf(TEXT("%lld mld."),Target/1000000000LL) :
+			Target>=1000000 ? FString::Printf(TEXT("%lld mil."),Target/1000000LL) : Mountain::Number(Target);
+		Text(TEXT("Cíl  ")+Label,427*U,70*U,17,Dim,1);
 		const float Fill = float(double(R.Dug-Previous)/(Milestone->Threshold-Previous));
 		if (Fill>0) Panel(42*U,107*U,385*U*Fill,4*U,Milestone->Tint);
 	}
@@ -153,7 +158,7 @@ void AKopHUD::DrawHUD()
 		if (R.Dug) Panel(42*U,107*U,385*U*float(double(R.Dug)/Mountain::Goal),4*U,Gold);
 	}
 	Text(FString::Printf(TEXT("%s +%d"),Tool,L),42*U,122*U,18,White);
-	Text(FString::Printf(TEXT("Síla %lld"),R.Crew.Strike(R.Power())),427*U,122*U,18,Gold,1);
+	Text(TEXT("Síla  ")+Mountain::Number(R.Crew.Strike(R.Power())),427*U,122*U,18,Gold,1);
 
 	Panel(Mid-210*U,22*U,420*U,(R.HasOrder() ? 142 : 98)*U,Ink);
 	Text(FString::Printf(TEXT("ÚROVEŇ %d"),R.Rank),Mid-190*U,35*U,18,Mint);
@@ -167,8 +172,8 @@ void AKopHUD::DrawHUD()
 	}
 	if (R.HasOrder() && !FreeView)
 	{
-		Text(TEXT("Odměna party"),Mid-190*U,119*U,18,Dim);
-		Text(FString::Printf(TEXT("+%lld Kč    •    +%d XP"),R.OrderPay(),R.OrderXP()),Mid+190*U,119*U,18,Mint,1);
+		Text(TEXT("Odměna"),Mid-190*U,119*U,18,Dim);
+		Text(FString::Printf(TEXT("+%s    •    +%d XP"),*Mountain::Money(R.OrderPay()),R.OrderXP()),Mid+190*U,119*U,18,Mint,1);
 	}
 	else
 	{
@@ -179,14 +184,14 @@ void AKopHUD::DrawHUD()
 
 	Panel(W-447*U,22*U,425*U,142*U,Ink);
 	Text(G->bRace ? (Side ? TEXT("ZÁPAD") : TEXT("VÝCHOD")) : TEXT("POKLADNA"),W-427*U,42*U,18,G->bRace ? (Side ? West : East) : Dim);
-	Text(FString::Printf(TEXT("%lld Kč"),R.Cash),W-42*U,32*U,28,Mint,1);
+	Text(Mountain::Money(R.Cash),W-42*U,34*U,R.Cash>=10000000000LL ? 23 : 27,Mint,1);
 	Text(FString::Printf(TEXT("Batoh  %d / %d"),Bag,R.Capacity()),W-427*U,78*U,20,Bag>=R.Capacity() ? Gold : White);
-	Text(FString::Printf(TEXT("%lld Kč"),R.SaleValue(Bag,Load)),W-42*U,78*U,20,White,1);
+	Text(Mountain::Money(BagPay),W-42*U,78*U,20,White,1);
 	const int64 NextPrice = Mountain::Price(0,L);
 	if (NextPrice && !R.Outside())
 	{
-		const float Fill = FMath::Min(1.f, float(R.Cash+Load)/float(NextPrice));
-		Text(FString::Printf(TEXT("Další síla   /   %lld Kč"),NextPrice),W-42*U,111*U,18,Fill>=1 ? Mint : Dim,1);
+		const float Fill = FMath::Min(1.f, float(R.Cash+BagPay)/float(NextPrice));
+		Text(TEXT("Další síla   /   ")+Mountain::Money(NextPrice),W-42*U,111*U,18,Fill>=1 ? Mint : Dim,1);
 		Panel(W-427*U,144*U,385*U,5*U,Track);
 		if (Fill>0) Panel(W-427*U,144*U,385*U*Fill,5*U,Mint);
 	}
@@ -223,7 +228,7 @@ void AKopHUD::DrawHUD()
 			const FMountainRun& Rival = G->Other(Side);
 			Panel(W-447*U,174*U,425*U,119*U,Ink);
 			Text(Side ? TEXT("SOUPEŘ   /   VÝCHOD") : TEXT("SOUPEŘ   /   ZÁPAD"),W-427*U,185*U,17,Side ? East : West);
-			Text(FString::Printf(TEXT("%lld.%09lld %%"),Rival.Dug/1000000000LL,Rival.Dug%1000000000LL),W-42*U,183*U,19,White,1);
+			Text(FString::Printf(TEXT("%lld,%09lld %%"),Rival.Dug/1000000000LL,Rival.Dug%1000000000LL),W-42*U,183*U,19,White,1);
 			const TCHAR* Standing = G->Winner>=0 ? (G->Winner==Side ? TEXT("Vyhráli jste!") : TEXT("Vyhrál soupeř")) :
 				R.Dug==Rival.Dug ? TEXT("Vyrovnáno") : R.Dug>Rival.Dug ? TEXT("Vedete") : TEXT("Vede soupeř");
 			const bool Ahead = G->Winner>=0 ? G->Winner==Side : R.Dug>=Rival.Dug;
@@ -327,7 +332,7 @@ void AKopHUD::DrawHUD()
 			if (Locked) Text(FString::Printf(TEXT("Vyžaduje [%d] na stupni 3"),i),Left+16*U,Y+92*U,18,Dim);
 			else Text(Level>=10 ? TEXT("Maximum") : R.Points ? TEXT("Vylepšit za 1 bod") : TEXT("Chybí bod"),Left+16*U,Y+92*U,18,Accent);
 		}
-		Text(TEXT("XP    /    ruční záběr +1    •    prodej +3    •    prodej vozíkem +1    •    za zlato navíc +5"),Mid,Top+516*U,19,White,.5f);
+		Text(TEXT("XP    /    ruční záběr +1    •    batoh +3    •    automatický odvoz +1    •    zlato navíc +5"),Mid,Top+516*U,19,White,.5f);
 		Hint = TEXT("[1–6]   Vylepšit talent       •       [T] nebo [Esc]   Zavřít");
 	}
 	else if (Shop)
@@ -350,12 +355,13 @@ void AKopHUD::DrawHUD()
 			const float Y = Top+(65+i*81)*U;
 			Panel(X+28*U,Y,874*U,74*U,Slate);
 			Panel(X+28*U,Y,4*U,74*U,i<4 ? Gold : Mint);
-			Text(i == 0 ? FString::Printf(TEXT("[1]   %s   •   %d"),Names[0],Level) : FString::Printf(TEXT("[%d]   %s   •   %d / %d"),i+1,Names[i],Level,i<4 ? Mountain::Limit(i) : 10),X+49*U,Y+7*U,22,White);
-			Text(ShopEffect(R,Next,i,Price>0),X+49*U,Y+41*U,18,Dim);
-			Text(Price ? FString::Printf(TEXT("%lld Kč"),Price) : FString(TEXT("MAX")),X+882*U,Y+7*U,22,Affordable ? Gold : Dim,1);
-			if (Price) Text(!Affordable ? TEXT("Málo peněz") : i>=4 && !Level ? TEXT("Koupit") : TEXT("Vylepšit"),X+882*U,Y+41*U,18,Affordable ? Mint : Dim,1);
+			const int Cap = FMath::Max(Level,i<4 ? Mountain::Limit(i) : 10);
+			Text(FString::Printf(TEXT("[%d]   %s   •   %d / %d"),i+1,Names[i],Level,Cap),X+49*U,Y+7*U,22,White);
+			Text(ShopEffect(R,Next,i,Price>0).Replace(TEXT("."),TEXT(",")),X+49*U,Y+41*U,18,Dim);
+			Text(Price ? Mountain::Money(Price) : FString(TEXT("MAX")),X+882*U,Y+7*U,22,Affordable ? Gold : Dim,1);
+			if (Price) Text(!Affordable ? TEXT("Chybí ")+Mountain::Money(Price-R.Cash) : FString(i>=4 && !Level ? TEXT("Koupit") : TEXT("Vylepšit")),X+882*U,Y+41*U,18,Affordable ? Mint : Dim,1);
 		}
-		if (Bag) Hint = FString::Printf(TEXT("[E]   Prodat celý batoh za %lld Kč"),R.SaleValue(Bag,Load));
+		if (Bag) Hint = TEXT("[E]   Prodat batoh za ")+Mountain::Money(BagPay);
 		else if (G->bRace && G->Winner>=0) Hint = G->Winner==Side ? TEXT("Vyhráli jste! Oba týmy můžou hlasovat pro další horu.") : TEXT("Vyhrál soupeř. Oba týmy můžou hlasovat pro další horu.");
 		else if (G->bRace && R.Outside()) Hint = Side ? TEXT("Utíkej západním tunelem na světlo!") : TEXT("Utíkej východním tunelem na světlo!");
 		else if (R.Outside()) Hint = TEXT("Vrať se po kolejích k východu.");
@@ -383,7 +389,7 @@ void AKopHUD::DrawHUD()
 	}
 	else if (Nearby >= 0 && R.Dirt[Nearby].bGold)
 	{
-		Hint = FString::Printf(TEXT("[E]   Sebrat zlato   •   %lld Kč a 5 XP navíc při prodeji"),R.Dirt[Nearby].Value);
+		Hint = FString::Printf(TEXT("[E]   Sebrat zlato   •   %s a 5 XP navíc při prodeji"),*Mountain::Money(R.Dirt[Nearby].Value));
 		HintColor = Gold;
 	}
 	else if (OnGold)
@@ -392,7 +398,7 @@ void AKopHUD::DrawHUD()
 		HintColor = Gold;
 	}
 	else if (Nearby >= 0)
-		Hint = FString::Printf(TEXT("Drž [E] pro sběr   •   %lld Kč za hroudu   •   na zemi %d"),R.Dirt[Nearby].Value,Loose);
+		Hint = FString::Printf(TEXT("Drž [E] pro sběr   •   %s za hroudu   •   na zemi %d"),*Mountain::Money(R.Dirt[Nearby].Value),Loose);
 	else if (Closest && (R.Outside() || Full))
 		Hint = FString::Printf(TEXT("Hlína %.1f m %s"),FVector::Dist2D(P,Closest->Pos)/100,Closest->Pos.X<P.X ? TEXT("směrem k výkupu") : TEXT("směrem ven"));
 	else if (R.Outside())
@@ -424,10 +430,13 @@ void AKopHUD::DrawHUD()
 		Panel(Mid-482*U,H-42*U,964*U,36*U,Ink);
 		Text(FString::Printf(TEXT("%s    •    %s"),Vote,Reset),Mid,H-37*U,19,Gold,.5f);
 	}
-	for (int i=0; i<2 && i<Toasts.Num(); ++i)
+	for (int i=0; i<(FreeView ? 2 : 1) && i<Toasts.Num(); ++i)
 	{
 		const FToast& Note = Toasts[Toasts.Num()-1-i];
-		Text(Note.Msg,Mid,H-(145+32*i)*U,22,Note.Tone==2 ? Gold : Mint,.5f);
+		const float ToastY = H-(142+33*i)*U;
+		const float ToastW = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Note.Msg,HudFont(15*U,true)).X+36*U;
+		Panel(Mid-ToastW*.5f,ToastY-2*U,ToastW,31*U,Ink);
+		Text(Note.Msg,Mid,ToastY,20,Note.Tone==2 ? Gold : Mint,.5f);
 	}
 }
 
@@ -489,10 +498,10 @@ TSharedRef<SWidget> AKopPC::MainMenu()
 		[W,bDuel] { if (W.IsValid()) W->Host(bDuel,true); }, true)];
 	if (UKopGameInstance::HasSave())
 	{
-		V->AddSlot().AutoHeight().Padding(0, 0, 0, 8)[Button(TEXT("Hostovat: pokračovat v uložené hře"), [W] { if (W.IsValid()) W->Host(true); }, true)];
-		V->AddSlot().AutoHeight().Padding(0, 0, 0, 20)[Button(TEXT("Hostovat: nová hra (starou přepíše)"), [W] { if (W.IsValid()) W->Host(false); })];
+		V->AddSlot().AutoHeight().Padding(0, 0, 0, 8)[Button(TEXT("Pokračovat v běžné hře"), [W] { if (W.IsValid()) W->Host(true); }, true)];
+		V->AddSlot().AutoHeight().Padding(0, 0, 0, 20)[Button(TEXT("Nová hra (přepíše běžnou pozici)"), [W] { if (W.IsValid()) W->Host(false); })];
 	}
-	else V->AddSlot().AutoHeight().Padding(0, 0, 0, 20)[Button(TEXT("Hostovat novou hru"), [W] { if (W.IsValid()) W->Host(false); }, true)];
+	else V->AddSlot().AutoHeight().Padding(0, 0, 0, 20)[Button(TEXT("Nová hra pro jednoho i s kámoši"), [W] { if (W.IsValid()) W->Host(false); }, true)];
 	if (bSteam)
 	{
 		V->AddSlot().AutoHeight().Padding(0, 0, 0, 4)[Txt(TEXT("Tvůj kód pro kámoše (platí pořád)"), 12, CDim)];
@@ -503,8 +512,8 @@ TSharedRef<SWidget> AKopPC::MainMenu()
 			+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Zkopírovat"), [W] { if (W.IsValid()) FPlatformApplicationMisc::ClipboardCopy(*W->MyCode()); })]
 		];
 	}
-	else V->AddSlot().AutoHeight().Padding(0, 0, 0, 20)[Txt(TEXT("Steam neběží. Zapni ho, přihlas se a spusť hru znovu – pak dostaneš kód, přes který se kámoš připojí odkudkoli. Bez Steamu to jde jen na stejné Wi-Fi."), 13, FLinearColor(1, .6f, .3f))];
-	V->AddSlot().AutoHeight()[Txt(TEXT("Kód od kámoše, který hostuje"), 12, CDim)];
+	else V->AddSlot().AutoHeight().Padding(0, 0, 0, 20)[Txt(TEXT("Pro hru přes kód spusť Steam a restartuj hru. V místní síti stačí IP adresa."), 13, FLinearColor(1, .6f, .3f))];
+	V->AddSlot().AutoHeight()[Txt(TEXT("Kód hostitele nebo IP adresa v místní síti"), 12, CDim)];
 	V->AddSlot().AutoHeight().Padding(0, 4, 0, 20)
 	[
 		SNew(SHorizontalBox)
@@ -515,7 +524,7 @@ TSharedRef<SWidget> AKopPC::MainMenu()
 		V->AddSlot().AutoHeight().Padding(0, 0, 0, 14)
 		[
 			SNew(SButton).ButtonStyle(&Btn(false)).HAlign(HAlign_Center).ContentPadding(FMargin(12, 7)).OnClicked_Lambda([W] { if (W.IsValid()) W->bLan = !W->bLan; return FReply::Handled(); })
-			[SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Regular", 12)).ColorAndOpacity(CDim).Text_Lambda([W] { return FText::FromString(W.IsValid() && W->bLan ? TEXT("Hostuju: jen na stejné Wi-Fi, přes IP adresu (změnit)") : TEXT("Hostuju: odkudkoli, přes kód (změnit)")); })]
+			[SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Regular", 12)).ColorAndOpacity(CDim).Text_Lambda([W] { return FText::FromString(W.IsValid() && W->bLan ? TEXT("Místní síť přes IP   •   změnit") : TEXT("Steam přes kód   •   změnit")); })]
 		];
 	V->AddSlot().AutoHeight()[Button(TEXT("Konec"), [this] { UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false); })];
 	return SNew(SOverlay) + SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(90, 0, 0, 0)[SNew(SBox).WidthOverride(520)[SNew(SBorder).BorderImage(Card()).Padding(FMargin(32, 26))[V]]];
@@ -526,12 +535,12 @@ TSharedRef<SWidget> AKopPC::PauseMenu()
 	const AKopState* G = AKopState::Get(this);
 	const bool Race = G && G->bRace;
 	TSharedRef<SVerticalBox> V = SNew(SVerticalBox);
-	V->AddSlot().AutoHeight().Padding(0, 0, 0, 14)[Txt(TEXT("Pauza na svačinu"), 28, CGold)];
+	V->AddSlot().AutoHeight().Padding(0, 0, 0, 14)[Txt(TEXT("Nabídka hry"), 28, CGold)];
 	if (HasAuthority())
 	{
 		UKopGameInstance* GI = GetGameInstance<UKopGameInstance>();
 		const FString Code = GI && !GI->bLan ? GI->MyCode() : FString();
-		V->AddSlot().AutoHeight()[Txt(Code.IsEmpty() ? TEXT("Kámoš zadá v menu jednu z těchto adres:") : TEXT("Kámoš zadá v menu tenhle kód:"), 13, CDim, false)];
+		V->AddSlot().AutoHeight()[Txt(Code.IsEmpty() ? TEXT("Kámoš se připojí přes jednu z těchto adres") : TEXT("Kód pro připojení kámoše"), 13, CDim, false)];
 		V->AddSlot().AutoHeight().Padding(0, 2, 0, 6)[Txt(Code.IsEmpty() ? MyIPs() : Code, Code.IsEmpty() ? 15 : 28, CWhite)];
 		if (!Code.IsEmpty()) V->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0, 0, 0, 14)[Button(TEXT("Zkopírovat kód"), [Code] { FPlatformApplicationMisc::ClipboardCopy(*Code); }, false, 13)];
 	}
@@ -542,15 +551,14 @@ TSharedRef<SWidget> AKopPC::PauseMenu()
 	V->AddSlot().AutoHeight().Padding(0,4,0,16)[Txt(
 		TEXT("WASD   pohyb     /     mezerník   skok     /     levé tlačítko   kopání\n")
 		TEXT("Drž E pro sběr. Po šipkách dojdi k výkupu a stiskni E.\n")
-		TEXT("Po prvním prodeji zamiř na zlatý bod. Zlato má trojnásobnou cenu.\n")
+		TEXT("Zamiř na zlatý bod. Zlato má trojnásobnou cenu.\n")
 		TEXT("U výkupu    1–4   výbava     /     5–6   vrták a vozík\n")
-		TEXT("R   zastavit či spustit vrták     /     F   poslat vozík k výkupu\n")
-		TEXT("H   zaparkovat vozík po vyložení nebo ho znovu vyslat\n")
+		TEXT("R   vrták     /     F   odvézt náklad     /     H   zaparkovat či vyslat vozík\n")
 		TEXT("B   flotila     /     V   parta a výbava     /     1–8   výběr     /     Enter   nákup\n")
-		TEXT("U   výcvik či výzkum     /     Q   odstřel po 4 zásazích zlata s roznětkou\n")
+		TEXT("U   výcvik či výzkum     /     Q   odstřel po 4 zásazích zlata\n")
 		TEXT("T   talenty a zakázka party     /     1–6   investovat bod"), 14, CWhite, false)];
 	V->AddSlot().AutoHeight().Padding(0,0,0,14)[Txt(Race ?
-		TEXT("Vlastní tunel, peníze i roboti. Vyhraje první tým venku. U výkupu [N] navrhne nebo zruší restart. Oba hlasy do 45 s spustí novou horu bez party, výbavy, robotů a peněz. Před cílem bez bonusu.") :
+		TEXT("Vyhraje první tým v cíli. K odvetě se oba vraťte k výkupu a do 45 s stiskněte [N]. Nové kolo smaže partu, výbavu, roboty i peníze. Před cílem bez bonusu.") :
 		TEXT("[N] za východem zahájí další horu. Zůstanou ti talenty, úroveň a body. Začneš se lžičkou, bez party, peněz a robotů, s bonusem +25 % k základní síle."), 13, CDim, false)];
 	V->AddSlot().AutoHeight().Padding(0, 0, 0, 8)[Button(TEXT("Zpátky do práce"), [this] { CloseMenu(); }, true)];
 	V->AddSlot().AutoHeight()[Button(HasAuthority() ? TEXT("Uložit a odejít do menu") : TEXT("Odpojit se"), [this] { Leave(); })];

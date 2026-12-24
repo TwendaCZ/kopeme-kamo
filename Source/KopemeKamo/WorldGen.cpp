@@ -155,9 +155,9 @@ void AMountainSide::BeginPlay()
 	if (!Lane)
 	{
 		Solid({-320,0,52},{106,205,104},Teal);
-	K.Paint(Dark).Box({-320,0,108},{115,220,10});
-	K.Paint(Ice,0,3).Box({-320,0,115},{118,224,4});
-	K.Paint(Steel,.7f).Cyl({-320,0,117},32,47,19);
+		K.Paint(Dark).Box({-320,0,108},{115,220,10});
+		K.Paint(Ice,0,2).Box({-320,0,115},{118,224,4});
+		K.Paint(Steel,.7f).Cyl({-320,0,117},32,47,19);
 	}
 	const FLinearColor TeamColor = Lane ? FLinearColor(1.f,.22f,.055f) : Ice;
 	for (int i=0; i<5; ++i) K.Paint(TeamColor,0,.7f).Box(FVector(-262,i*30-60,61),{6,14,55});
@@ -390,14 +390,19 @@ void AMountainSide::Refresh()
 		Vein->SetRelativeScale3D(FVector(1.,Run.Crew.Radius()/38.,Run.Crew.Radius()/38.));
 		if (bVeinMoved) Vein->SetRelativeLocation(TargetPos);
 	}
-	if (RenderedDug != Run.Dug || bVeinMoved)
+	if (RenderedDug != Run.Dug || bVeinMoved || RenderedRadius!=Run.Crew.Radius())
 	{
+		const bool bOpeningChanged = RenderedDug<0 || (RenderedDug==Mountain::Goal)!=Run.Outside();
+		RenderedRadius = Run.Crew.Radius();
 		RenderedDug = Run.Dug;
 		const double FaceX = Mountain::Face(Run.Dug);
 		const int32 Layer = GalleryLayer(FaceX);
 		Face->SetRelativeLocation(FVector(FaceX+40,0,160));
-		Face->SetVisibility(!Run.Outside(),true);
-		Face->SetCollisionEnabled(Run.Outside() ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
+		if (bOpeningChanged)
+		{
+			Face->SetVisibility(!Run.Outside(),true);
+			Face->SetCollisionEnabled(Run.Outside() ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
+		}
 		for (auto* S : Stones)
 		{
 			FVector P = S->GetRelativeLocation();
@@ -419,7 +424,7 @@ void AMountainSide::Refresh()
 			if (Run.HasVein())
 			{
 				const double D = FVector2D(P.Y-TargetPos.Y,P.Z+160-TargetPos.Z).Size();
-				P.X += FMath::Clamp(46.-D*.65,0.,26.);
+				P.X += FMath::Clamp(46.+(RenderedRadius-38)*.65-D*.65,0.,26.);
 			}
 			for (const FVector& Cut : Run.Cuts)
 			{
@@ -427,7 +432,7 @@ void AMountainSide::Refresh()
 				P.X += FMath::Max(0., Cut.X - D*.48);
 			}
 			P.X = FMath::Min(P.X, 19.);
-			S->SetRelativeLocation(P);
+			if (FMath::Abs(P.X-S->GetRelativeLocation().X)>.1) S->SetRelativeLocation(P);
 		}
 		RenderedLayer = Layer;
 	}

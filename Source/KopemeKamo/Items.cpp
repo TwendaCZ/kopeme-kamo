@@ -83,13 +83,17 @@ void AKopChar::ServerUse_Implementation(int32 Action)
 		}
 		const float Now = GetWorld()->GetTimeSeconds();
 		FVector Hit;
-		if (!bBlast && Now - SrvSwing < R.SwingDelay() * .91f) return;
+		// Allow one early network packet without increasing sustained swing rate.
+		const float Interval = R.SwingDelay();
+		const float NextSwing = SrvSwing + Interval;
+		const float Tolerance = FMath::Min(.045f,Interval*.45f);
+		if (!bBlast && Now+Tolerance<NextSwing) return;
 		if (!DigTarget(R,Hit))
 		{
 			if (bBlast) PC->ClientToast(TEXT("Přistup ke stěně, zamiř a uvolni místo na hlínu."),2);
 			return;
 		}
-		SrvSwing = Now;
+		SrvSwing = bBlast ? Now : FMath::Max(Now,NextSwing);
 		MultiSwing();
 		if (bBlast) R.Crew.Sparks -= 4;
 		const int64 Strike = R.Crew.Strike(R.Power());
@@ -102,7 +106,7 @@ void AKopChar::ServerUse_Implementation(int32 Action)
 	{
 		const int64 Total = G->Sell(ColorIx);
 		if (!Total) return;
-		PC->ClientToast(FString::Printf(TEXT("+%lld Kč za hlínu"), Total), 1);
+		PC->ClientToast(TEXT("Prodej   •   +")+Mountain::Money(Total), 1);
 	}
 	else if (Action == 0 || (Action == 17 && !AtCounter()))
 	{

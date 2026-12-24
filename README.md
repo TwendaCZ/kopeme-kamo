@@ -18,12 +18,12 @@ Stiskni **V** kdekoli v tunelu. Vyber položku číslem **1–8** nebo šipkami 
 |---|---:|---|
 | 1 · Kopáč | 48 Kč | Až 8 lidí. Každý začíná s jedním záběrem za 5 sekund silou tvého nástroje. Hroudy zůstávají na zemi. |
 | 2 · Nosič | 32 Kč | Až 8 lidí. Každý unese zpočátku 2 hroudy. Peníze dostaneš po návratu k pultu. Nosiči a kurýři sdílejí prioritu odvozu z nabídky B. |
-| 3 · Předák | 420 Kč | Až 4 lidé. Když trefíš zlato, každý přidá 15 % síly tobě a kopáčům na 12 sekund. Další zásah obnoví čas. |
+| 3 · Předák | 420 Kč | Až 4 lidé. Když trefíš zlato, každý přidá 12 % síly tobě a kopáčům na 12 sekund. Každý stupeň výcviku přidá další 3 procentní body. Další zásah obnoví čas. |
 | 4 · Obchodník | 950 Kč | Až 4 lidé. Každý přidá 5 % k tržbám včetně prodejů robotů. Zlomky koruny se přičtou k dalšímu prodeji. |
 | 5 · Hrábě | 24 Kč | Každý stupeň přidá 35 cm dosahu a 1 hroudu na stisk E. Při kopání drž E, abys čerstvou hroudu v dosahu sebral rovnou do batohu. |
 | 6 · Čelovka | 65 Kč | Každý stupeň zvětší poloměr zlatého terče o 5 cm. |
-| 7 · Běžecké boty | 120 Kč | S alespoň jednou hroudou v batohu běžíš za každý stupeň o 15 % rychleji. |
-| 8 · Roznětka | 280 Kč | Po zakoupení nabij odstřel čtyřmi ručními zásahy zlata. Zamiř a stiskni Q. Síla postupně roste z 5× na 17×. Uložíš až 3 nálože. Samotný odstřel další nálož nenabije. |
+| 7 · Běžecké boty | 120 Kč | S nákladem v batohu každý stupeň přidá 15 % základní rychlosti. Bonusy za boty a talent se sčítají. |
+| 8 · Roznětka | 280 Kč | Po zakoupení nabij odstřel čtyřmi ručními zásahy zlata. Zamiř a stiskni Q. Síla postupně roste z 5× na 13×. Uložíš až 3 nálože. Samotný odstřel další nálož nenabije. |
 
 **U** zaplatí výcvik vybrané profese ze stejných dílů, jaké používáš pro roboty. Čtyři stupně výcviku platí pro celou profesi včetně dalších posil. Vybavení má pět stupňů. **X** pozastaví nebo znovu spustí práci vybraných kopáčů či nosičů. Naložení nosiči ještě doručí náklad. **V** nebo **Esc** nabídku zavře.
 
@@ -39,8 +39,8 @@ Stiskni **B** kdekoli v tunelu. Každá strana může mít 120 robotů vedle pů
 | 2 · Kurýr | Hned | Sbírá náklad a prodává ho po návratu k pultu. |
 | 3 · Skener | 3 roboti | Připravuje horníkům zlaté hroudy za trojnásobek. Ruční zlatý bod nechává hráči. |
 | 4 · Třídič | 7 robotů | Zvyšuje hodnotu zpracované části nákladu o 50 %. |
-| 5 · Mechanik | 12 robotů | Odvádí teplo. Nad 70 bodů teploty klesá výkon. |
-| 6 · Generátor | 16 robotů | Posiluje základní zdroj o výkonu 22 W. Nedostatek proudu roboty zpomalí. |
+| 5 · Mechanik | 9 robotů | Chladí i při přehřátí. Nedostatek proudu chlazení zpomalí. |
+| 6 · Generátor | 12 robotů | Posiluje základní zdroj o výkonu 22 W. Nedostatek proudu roboty zpomalí. |
 | 7 · Výrobník dílů | 24 robotů | Za zpracovanou hroudu přidá při prodeji druhý díl. |
 | 8 · Demoliční robot | 40 robotů | Připraví odstřel o síle 12násobku základu nástroje. |
 
@@ -48,7 +48,7 @@ Stiskni **B** kdekoli v tunelu. Každá strana může mít 120 robotů vedle pů
 |---|---|
 | 1–8 nebo šipky nahoru a dolů | Vybrat typ |
 | Enter / K | Koupit jednoho / až pět podle rozpočtu |
-| U | Výzkum pro celý typ, až pět stupňů |
+| U | Výzkum pro celý typ, až pět stupňů. Každý další stupeň stojí trojnásobek dílů. |
 | X | Vypnout nebo zapnout skupinu. Vypnutí kurýři nejdřív vyloží náklad. |
 | P | Dát přednost nejbližší hroudě, zlatu nebo nejdražší hroudě |
 | O | Turbo na 18–30 sekund za díly. Zvedne výkon až o 75 % a přidá teplo. Po skončení potřebuje 45 sekund na obnovu. |
@@ -61,7 +61,7 @@ Pokud horníci čekají u plné stěny, přidej kurýry nebo jim zvětši kapaci
 1. Spusť novou hru. Kopej do hnědé stěny před sebou levým tlačítkem myši.
 2. U hroudy stiskni E nebo klávesu podrž a posbírej víc hroud po jedné. Do prvního batohu se vejdou čtyři.
 3. Otoč se a po kolejích dojdi k tyrkysovému pultu. Klávesou E prodej celý batoh.
-4. Za první 4 Kč si klávesou 1 kup krumpáč. Další vylepšení postupně zdražují.
+4. Za první 4 Kč si klávesou 1 kup krumpáč. Síla má 64 stupňů. Pokud máš ve starší pozici silnější nástroj, zůstane ti do konce hory.
 5. Až uvidíš denní světlo, vyjdi ven. Můžeš zůstat, nebo po prodeji veškeré hlíny zahájit další horu. Za každou získáš trvale dalších 25 % základní síly. Začínáš zase se lžičkou a prázdnou peněženkou.
 
 | Klávesa | Akce |
@@ -85,11 +85,11 @@ Pokud horníci čekají u plné stěny, přidej kurýry nebo jim zvětši kapaci
 
 Po prvním prodeji se na stěně objeví zlato. Zamiř na něj, až se u zaměřovače ukáže **×3**. Když se trefíš, vypadne zlatá hrouda. U výkupu za ni dostaneš trojnásobek běžné ceny a 5 XP navíc. Vrtací robot zlato neodkryje, ale vozík ho umí odvézt. Zlatý bod se posune až po zásahu. Nemusíš spěchat.
 
-Po prodeji čtyř hroud získá parta první zakázku na dvě zlaté hroudy. Jejich prodej se započítá i při odvozu vozíkem. U zakázky na prodej z batohu musí náklad k pultu přinést hráč. Klávesou H můžeš mezitím vozík zaparkovat. Za dokončení dostane celá parta peníze a XP. Odměna je vidět v dílně a v přehledu talentů. Zakázky jsou dobrovolné, bez časového limitu a každá hora začíná s novou sérií.
+Po prodeji čtyř hroud získá parta první zakázku na dvě zlaté hroudy. Jejich prodej se započítá i při odvozu vozíkem. U zakázky na prodej z batohu musí náklad k pultu přinést hráč. Tyto zakázky postupně rostou až na 36 hroud. Klávesou H můžeš mezitím vozík zaparkovat. Za dokončení dostane celá parta peníze a XP. Odměna je vidět v dílně a v přehledu talentů. Zakázky jsou dobrovolné, bez časového limitu a každá hora začíná s novou sérií.
 
 ## Roboti a talenty
 
-První čtyři ručně vykopané a prodané hroudy dají 16 XP a první bod talentu. Za vlastní záběr dostaneš 1 XP a za každou ručně prodanou hroudu další 3 XP. Každá hrouda prodaná vozíkem přidá 1 XP. Při odkrytí každé ze sedmi minerálních žil získá parta jednorázovou odměnu.
+První čtyři ručně vykopané a prodané hroudy dají 16 XP a první bod talentu. Za vlastní záběr dostaneš 1 XP a za každou ručně prodanou hroudu další 3 XP. Každá hrouda prodaná vozíkem, kurýrem nebo nosičem přidá 1 XP. Při odkrytí každé ze sedmi minerálních žil získá parta jednorázovou odměnu.
 
 Za 96 Kč si můžeš pořídit vozík. Sbírá volné hroudy a odváží je k pultu, takže můžeš zůstat u stěny. Za 160 Kč pořídíš vrtacího robota. Kope po tvém boku a nechává hlínu na zemi. Když se podlaha zaplní, počká, až se uvolní místo. Oba stroje mají deset stupňů a pracují jen v běžící hře.
 

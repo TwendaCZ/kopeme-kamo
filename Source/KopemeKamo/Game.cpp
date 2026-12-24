@@ -243,6 +243,9 @@ void AKopGameMode::InitGameState()
 		G->East->CartPos = File->CartPos;
 		G->East->bReturning = File->bReturning;
 		G->West->Run = File->WestRun;
+		// Lower rank thresholds can promote a returning team without losing XP.
+		G->East->Run.GainXP(0);
+		G->West->Run.GainXP(0);
 		G->West->CartPos = File->WestCart;
 		G->West->bReturning = File->bWestReturning;
 		G->bRace = File->bRace;

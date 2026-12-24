@@ -292,7 +292,18 @@ void AKopChar::LocalTick(float Dt)
 	// Accelerate into the face, show the full extension for one frame even
 	// at low frame rates, then ease the wrist back without moving the aim.
 	const float Sp = GetVelocity().Size2D();
-	const float Bob = Now * 9.5f;
+	const bool bWalking = GetCharacterMovement()->IsMovingOnGround() && Sp>80;
+	// Lengthen the stride at high speed instead of firing a footstep every few frames.
+	if (bWalking)
+	{
+		StepDist += FMath::Min(Sp,740.f)*Dt;
+		if (StepDist>=165.f)
+		{
+			StepDist = FMath::Fmod(StepDist,165.f);
+			Kop::Sfx2D(this,TEXT("S_Step"),.16f,FMath::FRandRange(.8f,1.2f));
+		}
+	}
+	const float Bob = StepDist*(2.f*PI/165.f);
 	const float Time = bContactFrame ? Contact : SwingT;
 	const float Attack = FMath::Min(1.f, Time / Contact);
 	const float Return = FMath::Clamp((Time - Contact) / (Cycle - Contact), 0.f, 1.f);
@@ -300,19 +311,14 @@ void AKopChar::LocalTick(float Dt)
 	const float Strike = Attack * Attack * (1 - Return * Return * (3 - 2 * Return));
 	const float Recoil = Shake * FMath::Sin(PI * FMath::Min(1.f, Return * 3.f));
 	const float Motor = bDrill ? FMath::Sin(Time * 105.f) * Strike : 0.f;
-	const float Walk = FMath::Min(1.f, Sp / 400);
+	const float Walk = bWalking ? FMath::Min(1.f, Sp / 400) : 0.f;
 	const float Lift = Level == 0 ? 8.f : bDrill ? 6.f : 13.f;
 	Hand->SetRelativeLocation(FVector(46 + 18*Strike - 6*Pull - 19*Recoil, 25 - 11*Strike + 4*Pull, -25 + Lift*Strike + 7*Pull + .4f*Motor)
-		+ FVector(0, FMath::Sin(Bob * .5f) * 1.6f, FMath::Abs(FMath::Cos(Bob * .5f)) * 1.8f) * Walk * (1 - Strike));
+		+ FVector(0, FMath::Sin(Bob) * .9f, FMath::Abs(FMath::Cos(Bob * .5f)) * 1.4f) * Walk * (1 - Strike));
 	Hand->SetRelativeRotation(FRotator((bDrill ? -18.f : Level == 0 ? -24.f : -8.f)*Strike + (bDrill ? 4 : 19)*Pull + 28*Recoil,
 		-12*Strike + 6*Pull, 5*Strike - 9*Pull + 2*Motor));
-	Cam->SetRelativeLocation(FVector(-3*Shake, 0, 60 + FMath::Sin(Bob) * 1.6f * Walk - Shake));
+	Cam->SetRelativeLocation(FVector(-3*Shake, 0, 60 + FMath::Sin(Bob) * .9f * Walk - Shake));
 	Shake = FMath::Max(0.f, Shake - Dt * 1.65f);
-	if (GetCharacterMovement()->IsMovingOnGround() && Sp > 80)
-	{
-		StepDist += Sp * Dt;
-		if (StepDist > 165) { StepDist = 0; Kop::Sfx2D(this, TEXT("S_Step"), .16f, FMath::FRandRange(.8f, 1.2f)); }
-	}
 }
 
 void AKopChar::Tick(float Dt)
@@ -324,8 +330,20 @@ void AKopChar::Tick(float Dt)
 	if (G)
 	{
 		const int Boots = G->Run.Crew.Owned[FShiftCrew::Boots];
-		const float Sprint = Boots && G->Run.Bag(ColorIx)>0 ? 1.f+.15f*Boots : 1.f;
-		M->MaxWalkSpeed = State->Locked() ? 0.f : G->Run.WalkSpeed()*Sprint;
+		const bool bLoaded = Boots && ColorIx>=0 && G->Run.Bag(ColorIx)>0;
+		// Stack footwear with walking talents additively. Keep the braking
+		// time short enough to stop inside the counter radius on a full build.
+		const float Speed = G->Run.WalkSpeed() + (bLoaded ? .15f*Boots*Mountain::Speed(G->Run.Levels[3]) : 0.f);
+		const float Handling = FMath::Max(1.f,Speed/650.f);
+		M->MaxAcceleration = 3200.f*Handling;
+		M->BrakingDecelerationWalking = 2600.f*Handling;
+		M->MaxWalkSpeed = State->Locked() ? 0.f : Speed;
+		if (State->Locked())
+		{
+			bSwingPending = false;
+			GatherHeld = 0;
+			M->StopMovementImmediately();
+		}
 	}
 	SwingT += Dt;
 	if (HasAuthority() && GetActorLocation().Z < -180) SetActorLocation(Mountain::WorldPoint(FVector(100,0,100),Side));

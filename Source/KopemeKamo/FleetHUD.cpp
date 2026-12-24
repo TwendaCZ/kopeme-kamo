@@ -9,16 +9,9 @@ namespace
 	};
 	static_assert(UE_ARRAY_COUNT(FleetNames) == FRobotFleet::RoleCount);
 
-	FString FleetNumber(int64 Value)
-	{
-		FString Out = FString::Printf(TEXT("%lld"),Value);
-		for (int i=Out.Len()-3; i>0; i-=3) Out.InsertAt(i,TEXT(' '));
-		return Out;
-	}
-
 	FString FleetCost(int64 Cash, int64 Parts)
 	{
-		return FString::Printf(TEXT("%s Kč   +   %s dílů"),*FleetNumber(Cash),*FleetNumber(Parts));
+		return FString::Printf(TEXT("%s Kč   +   %s dílů"),*Mountain::Number(Cash),*Mountain::Number(Parts));
 	}
 
 	FString FleetRate(const FRobotFleet& Fleet, int i)
@@ -82,7 +75,7 @@ void AKopHUD::DrawFleet(const FMountainRun& R, AKopPC* PC)
 	{
 		const int Side = PC->Ch()->Side;
 		const FMountainRun& Rival = G->Other(Side);
-		Label(FString::Printf(TEXT("%s   /   Soupeř  %lld.%09lld %%"),Side ? TEXT("ZÁPAD") : TEXT("VÝCHOD"),
+		Label(FString::Printf(TEXT("%s   /   Soupeř  %lld,%09lld %%"),Side ? TEXT("ZÁPAD") : TEXT("VÝCHOD"),
 			Rival.Dug/1000000000LL,Rival.Dug%1000000000LL),416,30,18,Gold);
 	}
 	Label(TEXT("[V] Parta    [T] Talenty    [Esc] Zavřít"),1232,28,19,Dim,1);
@@ -93,8 +86,8 @@ void AKopHUD::DrawFleet(const FMountainRun& R, AKopPC* PC)
 		Label(Title,Left,91,17,Dim);
 		Label(Value,Left,117,Value.Len()>19 ? 19 : 23,Color);
 	};
-	Metric(46,TEXT("POKLADNA"),FleetNumber(R.Cash)+TEXT(" Kč"),White);
-	Metric(394,TEXT("DÍLY"),FleetNumber(F.Parts),White);
+	Metric(46,TEXT("POKLADNA"),Mountain::Number(R.Cash)+TEXT(" Kč"),White);
+	Metric(394,TEXT("DÍLY"),Mountain::Number(F.Parts),White);
 	Metric(626,TEXT("ODBĚR / VÝROBA"),FString::Printf(TEXT("%.0f / %.0f W"),F.Demand(),F.Supply()),LowPower ? Gold : Mint);
 	Metric(862,TEXT("TEPLOTA"),FString::Printf(TEXT("%.0f / 100"),F.Heat),Hot ? Gold : Mint);
 	Metric(1060,TEXT("VÝKON"),FString::Printf(TEXT("%.0f %%"),100.f*F.Efficiency()),LowPower || Hot ? Gold : Mint);
@@ -147,14 +140,14 @@ void AKopHUD::DrawFleet(const FMountainRun& R, AKopPC* PC)
 	FString Detail;
 	switch (Row)
 	{
-	case 0: Detail = FString::Printf(TEXT("Tempo   %s    •    Síla záběru  %s"),*FleetRate(F,0),*FleetNumber((Mountain::Power(R.Levels[0],R.Escapes)+1)/2)); break;
+	case 0: Detail = FString::Printf(TEXT("Tempo   %s    •    Síla záběru  %s"),*FleetRate(F,0),*Mountain::Number((Mountain::Power(R.Levels[0],R.Escapes)+1)/2)); break;
 	case 1: Detail = FString::Printf(TEXT("Kapacita na kurýra  %d    •    Rychlost  %s"),F.CargoCap(),*FleetRate(F,1)); break;
 	case 2: Detail = FString::Printf(TEXT("Zlaté záběry v zásobě   %d"),int(F.Scan)); break;
 	case 3: Detail = FString::Printf(TEXT("Připravené úpravy   %d"),int(F.Polish)); break;
 	case 4: Detail = FString::Printf(TEXT("Chlazení celkem   %s"),*FleetRate(F,4)); break;
 	case 5: Detail = FString::Printf(TEXT("Základna  22 W    •    Generátory  %s"),*FleetRate(F,5)); break;
 	case 6: Detail = FString::Printf(TEXT("Připravené díly navíc   %d"),int(F.Fabrication)); break;
-	case 7: Detail = FString::Printf(TEXT("Příprava   %.0f %%    •    Síla  %s"),100.f*F.Blast,*FleetNumber(12LL*Mountain::Power(R.Levels[0],R.Escapes))); break;
+	case 7: Detail = FString::Printf(TEXT("Příprava   %.0f %%    •    Síla  %s"),100.f*FMath::Min(1.f,F.Blast),*Mountain::Number(12LL*Mountain::Power(R.Levels[0],R.Escapes))); break;
 	}
 	Label(Detail,710,336,18,Dim);
 
@@ -179,7 +172,7 @@ void AKopHUD::DrawFleet(const FMountainRun& R, AKopPC* PC)
 		Quantity ? FleetCost(R.Cash-RemainingCash,F.Parts-Preview.Parts) : Missing,Quantity>0);
 	const int64 Research = F.UpgradeCost(Row);
 	const FString Upgrade = !F.Counts[Row] ? TEXT("Nejdřív kup robota") : !Research ? TEXT("Maximum") :
-		FString::Printf(TEXT("%s   •   %s dílů"),Row==1 ? TEXT("+2 místa, +18 % tempa") : TEXT("+24 % základu"),*FleetNumber(Research));
+		FString::Printf(TEXT("%s   •   %s dílů"),Row==1 ? TEXT("+2 místa, +18 % tempa") : TEXT("+24 % základu"),*Mountain::Number(Research));
 	Command(468,TEXT("[U]  Vylepšit"),Upgrade,F.Counts[Row] && Research && F.Parts>=Research);
 	Command(513,F.Enabled[Row] ? TEXT("[X]  Vypnout typ") : TEXT("[X]  Zapnout typ"),
 		FString::Printf(TEXT("Zapnuto   %d / %d"),F.Active(Row),F.Counts[Row]),F.Counts[Row]>0);
@@ -197,8 +190,8 @@ void AKopHUD::DrawFleet(const FMountainRun& R, AKopPC* PC)
 	Box(28,712,1204,2,Track);
 	Label(FString::Printf(TEXT("Na zemi   %d / %d"),Loose,Mountain::GroundLimit),28,733,19,White);
 	Label(FString::Printf(TEXT("Na cestě   %d"),Load),243,733,19,White);
-	Label(TEXT("Doručeno   ")+FleetNumber(F.Delivered),448,733,19,White);
-	Label(TEXT("Tržby za odvoz   ")+FleetNumber(F.Revenue)+TEXT(" Kč"),1232,733,19,White,1);
+	Label(TEXT("Doručeno   ")+Mountain::Number(F.Delivered),448,733,19,White);
+	Label(TEXT("Tržby za odvoz   ")+Mountain::Number(F.Revenue)+TEXT(" Kč"),1232,733,19,White,1);
 	Label(FString::Printf(TEXT("Trvalé plány   %d / %d    •    Za další horu získáš 1 plán, při 40 robotech 2 a při 100 robotech 3. Každý přidá 1,5 %% k výkonu."),
 		F.Blueprints,FRobotFleet::MaxBlueprints),28,775,18,Dim);
 	Box(28,822,1204,46,Slate);
