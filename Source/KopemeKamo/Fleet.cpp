@@ -51,7 +51,7 @@ FRobotFleet::FRobotFleet()
 bool FRobotFleet::Valid() const
 {
 	if (Counts.Num() != RoleCount || Enabled.Num() != RoleCount || Tiers.Num() != RoleCount) return false;
-	if (Blueprints < 0 || Blueprints > MaxBlueprints || Priority < 0 || Priority > 2) return false;
+	if (Blueprints < 0 || Blueprints > MaxBlueprints || Priority < 0 || Priority > 2 || Plant < 0 || Plant > 3 || Fans < 0 || Fans > 3) return false;
 	if (Parts < 0 || Parts > 2 * Mountain::Goal || Delivered < 0 || Delivered > Mountain::Goal ||
 		Revenue < 0 || Revenue > MAX_int64 / 2) return false;
 	// Specs are sorted by unlock size. A later role cannot unlock an earlier one.
@@ -69,10 +69,16 @@ bool FRobotFleet::Valid() const
 		if (!InFleetRange(Charge, 100.f)) return false;
 	for (const FFleetRoute& Route : Routes)
 	{
-		if (Route.Pos.ContainsNaN() || Route.Pos.X < -190. || Route.Pos.X > 4150. ||
-			FMath::Abs(Route.Pos.Y) > 230. || Route.Pos.Z != 0. || !InFleetRange(Route.Wait, 3600.f)) return false;
+		if (Route.Pos.ContainsNaN() || Route.Pos.X < -1000. || Route.Pos.X > 4150. ||
+			FMath::Abs(Route.Pos.Y) > 2300. || Route.Pos.Z != 0. || !InFleetRange(Route.Wait, 3600.f)) return false;
 		if (Route.Load < 0 || Route.Load > CargoCap() || Route.Gold < 0 || Route.Gold > Route.Load) return false;
-		if (Route.Value < Route.Load || Route.Value > 3 * Mountain::Goal * Route.Load) return false;
+		int RawLoad = 0;
+		for (int I = 0; I < 3; ++I)
+		{
+			if (Route.Raw[I] < 0 || Route.Raw[I] > Route.Load || Route.RawValue[I] < 0 || Route.RawValue[I] > 16 * Mountain::Goal * Route.Raw[I]) return false;
+			RawLoad += Route.Raw[I];
+		}
+		if (RawLoad > Route.Load || Route.Value < 0 || Route.Value > 16 * Mountain::Goal * Route.Load) return false;
 	}
 	return true;
 }
@@ -166,7 +172,7 @@ float FRobotFleet::BaseRate(int Role) const
 
 float FRobotFleet::Supply() const
 {
-	return 22.f + BaseRate(5);
+	return 22.f + 12.f * Plant + BaseRate(5);
 }
 
 float FRobotFleet::Demand() const

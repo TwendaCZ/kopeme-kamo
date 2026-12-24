@@ -5,6 +5,9 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundBase.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 void FKit::TriN(FVector A, FVector B, FVector D, FVector NA, FVector NB, FVector ND, const FVector& Inside)
 {
@@ -157,16 +160,82 @@ static USoundBase* FindSfx(const TCHAR* Name)
 	return LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("/Game/Audio/%s.%s"), Name, Name));
 }
 
-void Kop::Sfx(const UObject* Ctx, const TCHAR* Name, FVector Loc, float Vol, float Pitch)
+static float Loudness = -1;
+float Kop::Loud()
+{
+	if (Loudness < 0)
+	{
+		Loudness = 1;
+		GConfig->GetFloat(TEXT("KopemeKamo"),TEXT("Loud"),Loudness,GGameUserSettingsIni);
+		Loudness = FMath::IsFinite(Loudness) ? FMath::Clamp(Loudness,0.f,1.f) : 1.f;
+	}
+	return Loudness;
+}
+void Kop::SetLoud(float V)
+{
+	Loudness = FMath::Clamp(V,0.f,1.f);
+	GConfig->SetFloat(TEXT("KopemeKamo"),TEXT("Loud"),Loudness,GGameUserSettingsIni);
+	GConfig->Flush(false,GGameUserSettingsIni);
+}
+
+static int32 Nice = -1;
+bool Kop::Pretty()
+{
+	if (Nice < 0)
+	{
+		bool bOn = true;
+		GConfig->GetBool(TEXT("KopemeKamo"),TEXT("Pretty"),bOn,GGameUserSettingsIni);
+		Nice = bOn && !FParse::Param(FCommandLine::Get(),TEXT("KopFast"));
+	}
+	return Nice != 0;
+}
+void Kop::ApplyPretty()
+{
+	const bool bOn = Pretty();
+	auto Set = [](const TCHAR* Name, float V) { if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name)) C->Set(V,ECVF_SetByGameSetting); };
+	Set(TEXT("r.ShadowQuality"),bOn ? 5 : 0);
+	Set(TEXT("r.VolumetricFog"),bOn);
+	Set(TEXT("r.SSGI.Enable"),bOn);
+	Set(TEXT("r.SSR.Quality"),bOn ? 2 : 0);
+}
+void Kop::SetPretty(bool bOn)
+{
+	Nice = bOn;
+	GConfig->SetBool(TEXT("KopemeKamo"),TEXT("Pretty"),bOn,GGameUserSettingsIni);
+	GConfig->Flush(false,GGameUserSettingsIni);
+	ApplyPretty();
+}
+
+static int32 Adviser = -1;
+bool Kop::Advise()
+{
+	if (Adviser < 0)
+	{
+		bool bOn = true;
+		GConfig->GetBool(TEXT("KopemeKamo"),TEXT("Adviser"),bOn,GGameUserSettingsIni);
+		Adviser = bOn;
+	}
+	return Adviser != 0;
+}
+void Kop::SetAdvise(bool bOn)
+{
+	Adviser = bOn;
+	GConfig->SetBool(TEXT("KopemeKamo"),TEXT("Adviser"),bOn,GGameUserSettingsIni);
+	GConfig->Flush(false,GGameUserSettingsIni);
+}
+
+bool Kop::Sfx(const UObject* Ctx, const TCHAR* Name, FVector Loc, float Vol, float Pitch)
 {
 	UKopGameInstance* GI = Ctx && Ctx->GetWorld() ? Ctx->GetWorld()->GetGameInstance<UKopGameInstance>() : nullptr;
-	if (USoundBase* S = GI ? FindSfx(Name) : nullptr)
-		UGameplayStatics::PlaySoundAtLocation(Ctx, S, Loc, Vol, Pitch > 0 ? Pitch : FMath::FRandRange(.9f, 1.12f), 0, GI->Atten);
+	USoundBase* S = GI ? FindSfx(Name) : nullptr;
+	if (S && Loud() > 0)
+		UGameplayStatics::PlaySoundAtLocation(Ctx, S, Loc, Vol*Loud(), Pitch > 0 ? Pitch : FMath::FRandRange(.9f, 1.12f), 0, GI->Atten);
+	return S != nullptr;
 }
 
 void Kop::Sfx2D(const UObject* Ctx, const TCHAR* Name, float Vol, float Pitch)
 {
-	if (USoundBase* S = FindSfx(Name)) UGameplayStatics::PlaySound2D(Ctx, S, Vol, Pitch);
+	if (USoundBase* S = Loud() > 0 ? FindSfx(Name) : nullptr) UGameplayStatics::PlaySound2D(Ctx, S, Vol*Loud(), Pitch);
 }
 
 static AKopFx* SpawnFx(UWorld* W, FVector Loc)

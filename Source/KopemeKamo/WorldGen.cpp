@@ -1,6 +1,7 @@
 #include "Kop.h"
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/PostProcessComponent.h"
 #include "ProceduralMeshComponent.h"
 
 namespace
@@ -68,10 +69,32 @@ void AMountainSide::BeginPlay()
 	SetActorHiddenInGame(false);
 	SetActorEnableCollision(true);
 	using namespace Kop;
-	Cave->SetWorldLocationAndRotation(Mountain::WorldPoint(FVector::ZeroVector,Lane),FRotator(0,Lane ? 180 : 0,0));
-	auto Block = [this](FVector P, FVector Size)
+	Cave->SetWorldLocationAndRotation(Mountain::WorldPoint(FVector::ZeroVector,Team),FRotator(0,Team ? 180 : 0,0));
+	if (!Team)
 	{
-		UBoxComponent* B = NewObject<UBoxComponent>(this);
+		// Fixed exposure. Without it the engine default overexposes the whole tunnel.
+		UPostProcessComponent* Post = NewObject<UPostProcessComponent>(this);
+		Post->SetupAttachment(Cave);
+		Post->bUnbound = true;
+		FPostProcessSettings& S = Post->Settings;
+		S.bOverride_AutoExposureMethod = true; S.AutoExposureMethod = AEM_Manual;
+		S.bOverride_AutoExposureApplyPhysicalCameraExposure = true; S.AutoExposureApplyPhysicalCameraExposure = false;
+		S.bOverride_AutoExposureBias = true; S.AutoExposureBias = -.9f;
+		S.bOverride_BloomIntensity = true; S.BloomIntensity = .55f;
+		S.bOverride_VignetteIntensity = true; S.VignetteIntensity = .45f;
+		S.bOverride_AmbientOcclusionIntensity = true; S.AmbientOcclusionIntensity = .8f;
+		S.bOverride_AmbientOcclusionRadius = true; S.AmbientOcclusionRadius = 120;
+		S.bOverride_ColorSaturation = true; S.ColorSaturation = FVector4(1.12, 1.12, 1.12, 1);
+		S.bOverride_ColorContrast = true; S.ColorContrast = FVector4(1.06, 1.06, 1.06, 1);
+		S.bOverride_MotionBlurAmount = true; S.MotionBlurAmount = 0;
+		Post->RegisterComponent();
+	}
+	int32 BlockIx = 0;
+	auto Block = [this,&BlockIx](FVector P, FVector Size)
+	{
+		// Same name on every machine: players stand on these, so movement must be able to refer to them over the network.
+		UBoxComponent* B = NewObject<UBoxComponent>(this,*FString::Printf(TEXT("Block%d"),BlockIx++));
+		B->SetNetAddressable();
 		B->SetupAttachment(Cave);
 		B->SetRelativeLocation(P);
 		B->InitBoxExtent(Size*.5);
@@ -90,6 +113,7 @@ void AMountainSide::BeginPlay()
 		L->SetLightColor(C);
 		L->SetCastShadows(false);
 		L->RegisterComponent();
+		return L;
 	};
 
 	FKit K;
@@ -99,26 +123,41 @@ void AMountainSide::BeginPlay()
 		Block(P,Size);
 		K.Paint(C).Box(P,Size,0);
 	};
-	Solid({2115,0,-25},{4870,700,50},WoodDark);
-	Solid({1915,0,350},{4470,700,60},Slate);
-
+	// The base reaches back to the gate at -1800, side galleries leave at X = 60.
+	Solid({1360,0,-25},{6320,700,50},WoodDark);
+	Solid({1160,0,350},{5920,700,60},Slate);
+	if (!Team)
+	{
+		// One shared wall with a gate. It opens for a race, so rivals can visit.
+		for (int S : {-1,1}) Solid(FVector(Mountain::Pivot,S*225,160),{60,250,350},Slate);
+		Solid(FVector(Mountain::Pivot,0,285),{60,200,100},Slate);
+		Block({Mountain::Pivot,0,-25},{80,200,50});
+		K.Paint(WoodDark).Box({Mountain::Pivot,0,-25},{80,200,50},0);
+		BackDoor = Block({Mountain::Pivot,0,117},{44,200,236});
+		FKit Door;
+		Door.Paint(Steel*.5f,.6f).Box({0,0,0},{34,196,232},3);
+		for (int i=0; i<6; ++i) for (int S : {-1,1}) Door.Paint(i%2 ? Dark : Yellow).Box(FVector(S*18,i*32-80,-70),{4,32,24},0);
+		Make(this,BackDoor,Door);
+	}
 	Block({4530,0,180},{50,700,400});
 	FRandomStream Rand(9387);
 	for (int Side : {-1,1})
 	{
-		Solid(FVector(2115,Side*315,160),{4870,60,350},Slate);
-		for (int x=-300; x<4140; x+=92)
+		Solid(FVector(-1012.5,Side*315,160),{1575,60,350},Slate);
+		Solid(FVector(2447.5,Side*315,160),{4205,60,350},Slate);
+		for (int x=-1758; x<4140; x+=92)
 		{
+			if (x > -290 && x < 405) continue;
 			const int32 Layer = GalleryLayer(x);
 			const FLinearColor Base = Layer ? GalleryRock(Layer,false) : Slate;
 			const double Band = 150 + 61*FMath::Sin(x*.008+Side);
 			for (int z=0; z<360; z+=80)
 				K.Paint((FMath::Abs(z-Band)<46 ? GalleryRock(Layer,true) : Base)*Rand.FRandRange(.6f,1.4f))
-					.Rock(FVector(x,Side*305,z+Rand.RandRange(-20,20)),{105,65,84},Rand.RandRange(1,9999));
+					.Rock(FVector(x,Side*(FMath::Abs(x+740)<250 ? 345 : 325),z+Rand.RandRange(-20,20)),{105,65,84},Rand.RandRange(1,9999));
 			K.Paint(Base*.8f).Rock(FVector(x,Side*195,347),{120,160,82},x);
 			K.Paint(WoodDark).Rock(FVector(x,Side*240,0),{60,50,24},x);
 		}
-		for (int x=-200; x<4140; x+=540)
+		for (int x : {-1585,-1190,-900,-580,-258,378,880,1420,1960,2500,3040,3580,4120})
 		{
 			K.Paint(Wood).Box(FVector(x,Side*236,145),{25,25,290},4);
 			K.Paint(Steel,.7f).Box(FVector(x,Side*236,65),{27,27,22});
@@ -128,8 +167,42 @@ void AMountainSide::BeginPlay()
 		}
 		K.Paint(Steel,.7f).Box(FVector(1940,Side*80,1),{4520,6,3},1);
 	}
-	for (int x=-200; x<4140; x+=540)
-		Light(FVector(x,65,214),x%1080 == 340 ? Ice : Warm,36);
+	for (int Lane : {1,2})
+	{
+		const FTransform X = FMountainRun::LaneX(Lane);
+		const FLinearColor Tone = Lane == 1 ? FLinearColor(.24f,.13f,.095f) : FLinearColor(.085f,.105f,.15f);
+		auto Slab = [&](FVector P, FVector Size, FLinearColor C)
+		{
+			Block(X.TransformPosition(P),FVector(Size.Y,Size.X,Size.Z));
+			K.At(X.GetLocation(),X.Rotator()).Paint(C).Box(P,Size,0);
+		};
+		Slab({1225,0,-25},{1750,690,50},WoodDark);
+		Slab({1225,0,350},{1750,690,60},Tone);
+		Slab({2130,0,160},{60,690,350},Tone);
+		for (int Side : {-1,1})
+		{
+			Slab(FVector(1222,Side*315,160),{1755,60,350},Tone);
+			for (int x=390; x<2090; x+=92)
+			{
+				for (int z=0; z<360; z+=80)
+					K.Paint(Tone*Rand.FRandRange(.6f,1.5f)).Rock(FVector(x,Side*325,z+Rand.RandRange(-20,20)),{105,65,84},Rand.RandRange(1,9999));
+				K.Paint(Tone*.8f).Rock(FVector(x,Side*195,347),{120,160,82},x+Lane);
+			}
+			for (int x : {318,860,1400,1940})
+			{
+				K.Paint(Wood).Box(FVector(x,Side*236,145),{25,25,290},4);
+				K.Paint(Lane == 1 ? Rust*2 : Ice,.2f,Lane == 1 ? 0 : .6f).Box(FVector(x,Side*236,65),{27,27,22});
+				K.Paint(Lane == 1 ? Warm : Ice,0,4).Cyl(FVector(x,Side*214,210),7,7,23);
+				if (Side == 1) K.Paint(Wood).Box(FVector(x,0,282),{28,500,24});
+			}
+			K.Paint(Steel,.7f).Box(FVector(1160,Side*80,1),{1880,6,3},1);
+		}
+		for (int x=240; x<2090; x+=85) K.Paint(Wood).Box(FVector(x,0,0),{19,196,3},1);
+		for (int x : {330,870,1410,1950}) Light(X.TransformPosition(FVector(x,65,214)),Lane == 1 ? Warm : Ice,36);
+	}
+	K.At();
+	for (int x=-1640; x<4140; x+=480)
+		Light(FVector(x,65,214),x < -250 ? Warm : (x/480)%2 ? Ice : Warm,36);
 	for (int x=-230; x<4130; x+=85)
 		K.Paint(Wood).Box(FVector(x,0,0),{19,196,3},1);
 
@@ -152,25 +225,56 @@ void AMountainSide::BeginPlay()
 	}
 
 	// Brass weigh station, turquoise illuminated rim and matching return markers.
-	if (!Lane)
+	const FLinearColor TeamColor = Team ? FLinearColor(1.f,.22f,.055f) : Ice;
+	const FVector SellAt(-420,-235,0), FireAt(-420,235,0), ShopAt(-740,-240,0), BotsAt(-740,240,0), PlanAt(-1060,-235,0);
+	Solid(SellAt+FVector(0,0,52),{205,90,104},Teal);
+	K.Paint(Dark).Box(SellAt+FVector(0,0,108),{220,98,10});
+	K.Paint(TeamColor,0,2.2f).Box(SellAt+FVector(0,0,115),{224,101,4});
+	K.Paint(Steel,.7f).Cyl(SellAt+FVector(0,0,117),32,47,19);
+	for (int i=0; i<5; ++i) K.Paint(Yellow,.6f).Box(SellAt+FVector(i*30-60,49,61),{14,6,55});
+
+	// Furnace: brick body, glowing mouth and a chimney through the ceiling.
+	Solid(FireAt+FVector(0,0,75),{190,110,150},Rust);
+	for (int z=0; z<5; ++z)
+		for (int i=0; i<5; ++i)
+			if (i < 1 || i > 3 || z > 2) K.Paint(Rust*Rand.FRandRange(1.f,2.f)).Box(FireAt+FVector(i*38-76,-56,15+z*30),{35,8,26},2);
+	K.Paint(Dark).Box(FireAt+FVector(0,-53,48),{108,8,90},3);
+	K.Paint(FLinearColor(1.f,.27f,.03f),0,2.2f).Box(FireAt+FVector(0,-57,40),{86,6,62},6);
+	for (int i=-2; i<=2; ++i) K.Paint(Dark,.6f).Box(FireAt+FVector(i*20,-62,40),{5,5,70},1);
+	K.Paint(Steel*.6f,.5f).Cyl(FireAt+FVector(0,0,150),62,28,40).Cyl(FireAt+FVector(0,0,188),28,28,140);
+	Fire = Light(FireAt+FVector(0,-110,70),FLinearColor(1.f,.33f,.07f),60);
+
+	// Workshop bench with tools on the wall.
+	Solid(ShopAt+FVector(0,0,46),{220,80,92},WoodDark);
+	K.Paint(Wood).Box(ShopAt+FVector(0,0,96),{236,92,10},2);
+	K.Paint(Wood*.7f).Box(ShopAt+FVector(0,-34,190),{230,8,130},2);
+	for (int i=0; i<3; ++i)
 	{
-		Solid({-320,0,52},{106,205,104},Teal);
-	K.Paint(Dark).Box({-320,0,108},{115,220,10});
-	K.Paint(Ice,0,3).Box({-320,0,115},{118,224,4});
-	K.Paint(Steel,.7f).Cyl({-320,0,117},32,47,19);
+		K.At(ShopAt+FVector(i*70-70,-24,165),FRotator(0,0,0));
+		PickModel(K,i == 0 ? 0 : i == 1 ? 1 : 5);
 	}
-	const FLinearColor TeamColor = Lane ? FLinearColor(1.f,.22f,.055f) : Ice;
-	for (int i=0; i<5; ++i) K.Paint(TeamColor,0,.7f).Box(FVector(-262,i*30-60,61),{6,14,55});
-	Light({-170,0,180},TeamColor,48);
-	// Coloured posts distinguish the two lanes from the central counter.
+	K.At().Paint(Red).Box(ShopAt+FVector(70,10,113),{52,28,24},3).Paint(Steel,.8f).Box(ShopAt+FVector(-60,8,108),{44,18,14},2).Cyl(ShopAt+FVector(-60,8,115),7,7,20);
+
+	// Robot garage: a striped door frame and a control desk.
+	K.Paint(Dark).Box(BotsAt+FVector(0,34,125),{230,14,230},2);
+	for (int i=0; i<9; ++i) K.Paint(i%2 ? Dark : Yellow).Box(BotsAt+FVector(i*27-108,24,250),{27,16,22},0);
+	for (int Edge : {-1,1}) K.Paint(Yellow).Box(BotsAt+FVector(Edge*118,24,125),{16,18,250},2);
+	Solid(BotsAt+FVector(0,0,46),{150,60,92},Steel*.5f);
+	K.Paint(Dark).Box(BotsAt+FVector(0,-8,100),{154,62,18},4);
+	K.Paint(FLinearColor(.22f,1.f,.82f),0,1.6f).Box(BotsAt+FVector(-28,-34,102),{60,14,9},1);
+	K.Paint(Red,0,1.3f).Ball(BotsAt+FVector(36,-30,112),{8,8,6},10).Paint(Yellow,0,1.3f).Ball(BotsAt+FVector(58,-30,112),{8,8,6},10);
+
+	// Building table with a blueprint and a tiny model of the base.
+	Solid(PlanAt+FVector(0,0,42),{210,90,84},Wood);
+	K.Paint(FLinearColor(.03f,.14f,.42f),0,.5f).Box(PlanAt+FVector(0,0,87),{180,76,3},0);
+	for (int i=0; i<5; ++i) K.Paint(Cream,0,.6f).Box(PlanAt+FVector(i*36-72,0,89),{2,70,1},0).Box(PlanAt+FVector(0,i*15-30,89),{170,2,1},0);
+	K.Paint(Yellow).Box(PlanAt+FVector(-40,0,100),{26,26,22},2).Paint(Teal).Cyl(PlanAt+FVector(12,8,89),12,12,34).Paint(Red).Box(PlanAt+FVector(52,-8,97),{30,20,16},2);
+	for (int B=0; B<NumBuilds; ++B) SiteBlocks.Add(Block(Site(B)+FVector(0,0,70),{150,120,140}));
+	Light({-300,0,190},TeamColor,40);
+	// Coloured posts tell the two bases apart.
 	for (int side : {-1,1})
-	{
-		K.Paint(TeamColor,0,.82f).Box(FVector(-120,side*217,220),{28,18,114},5);
-		for (int j=0; j<3; ++j)
-			K.At(FVector(-135+j*36,side*220,255),FRotator::ZeroRotator)
-				.Paint(TeamColor,0,.88f).Box({0,0,0},{22,11,15},2);
-		K.At();
-	}
+		for (int x : {-290,-1560})
+			K.Paint(TeamColor,0,.82f).Box(FVector(x,side*217,220),{28,18,114},5);
 	for (int x=75; x<4100; x+=280)
 		for (int side : {-1,1})
 			K.At(FVector(x,side*12,4),FRotator(0,side*34,0)).Paint(TeamColor,0,1.1f).Box(FVector::ZeroVector, {46,6,2},0);
@@ -233,19 +337,50 @@ void AMountainSide::BeginPlay()
 	Light({4330,0,245},Ice,110);
 	Make(this,Cave,K);
 
-	Face = Block({420,0,160},{80,590,340});
-	FKit Back;
+	FKit Back, Empty, Gold, Stripes;
 	Back.Paint(Slate*.58f).Box({24,0,0},{34,620,370});
-	Make(this,Face,Back);
-	FKit Empty, Gold;
-	for (int y=-280; y<=280; y+=40)
-		for (int z=-160; z<=160; z+=40)
-			Stones.Add(Make(this,Face,Empty,FVector(-24,y,z)));
+	for (int i=0; i<8; ++i) Stripes.Paint(i%2 ? Dark : Yellow*.8f,0,i%2 ? 0 : .12f).Box(FVector(0,i*62-217,0),{8,62,15},0);
+	Belts.SetNumZeroed(3);
+	Treads.SetNumZeroed(3);
+	for (int Lane=0; Lane<3; ++Lane)
+	{
+		UBoxComponent* Face = Block({420,0,160},{80,590,340});
+		Face->SetRelativeRotation(FMountainRun::LaneX(Lane).Rotator());
+		Faces.Add(Face);
+		Make(this,Face,Back);
+		for (int y=-280; y<=280; y+=40)
+			for (int z=-160; z<=160; z+=40)
+				Stones.Add(Make(this,Face,Empty,FVector(-24,y,z)));
+		Warn.Add(Make(this,Face,Stripes,FVector(-60,0,-128)));
+	}
+	SiteLevel.Init(-1,NumBuilds);
+	Sites.SetNumZeroed(NumBuilds);
 	OreCluster(Gold);
 	Vein = Make(this,Cave,Gold);
 	BuildBots();
 	if (GetNetMode()!=NM_DedicatedServer) BuildFleet();
 	Refresh();
+}
+
+void Kop::ClodModel(FKit& K, int32 Kind, int32 Seed)
+{
+	if (Kind == 4)
+	{
+		K.Paint(FLinearColor(1.f,.48f,.02f),.7f,.63f).Rock({0,0,0},{20,17,15},Seed+13);
+		K.Paint(FLinearColor(1.f,.79f,.14f),.5f,.92f).Rock({-7,4,10},{12,10,9},Seed+56);
+		OreGlint(K,{-5,1,29},9);
+	}
+	else if (Kind == 1)
+		K.Paint(Kop::Rust*1.6f,.3f,.2f).Rock(FVector::ZeroVector,{19,17,15},Seed+13).Paint(FLinearColor(.85f,.45f,.22f),.8f,.35f).Rock({-6,5,9},{11,9,8},Seed+41);
+	else if (Kind == 2)
+		K.Paint(FLinearColor(.03f,.033f,.045f),.6f,.05f).Rock(FVector::ZeroVector,{19,17,16},Seed+13).Rock({9,-7,7},{11,10,10},Seed+27);
+	else if (Kind == 3)
+		for (int J=0; J<4; ++J) K.Paint(FLinearColor(.25f,.62f,1.f),.1f,.8f).Cyl({0,0,-6},8,0,34,5,false,FVector(J%2 ? .5f : -.5f,J/2 ? .5f : -.5f,1).GetSafeNormal());
+	else
+	{
+		K.Paint(Kop::Wood,0,.48f).Rock(FVector::ZeroVector,{19,17,15},Seed+13);
+		K.Paint(FLinearColor(.34f,.76f,1.f),0,.8f).Cyl({0,0,24},0,4,6,5,false);
+	}
 }
 
 void AMountainSide::BuildBots()
@@ -360,19 +495,23 @@ void AMountainSide::AnimateBots(float Dt)
 
 void AMountainSide::Refresh()
 {
-	if (!Face) return;
+	if (Faces.Num() < 3 || Run.Builds.Num() != Kop::NumBuilds) return;
+	for (int B=0; B<Kop::NumBuilds; ++B) if (SiteLevel[B] != Run.Builds[B]) BuildSite(B);
+	if (Fire) Fire->SetIntensity(Run.Job ? 85 : 14);
 	if (Digger && Hauler)
 	{
 		const bool bDrill = Run.Drill > 0 && !Run.Outside();
 		Digger->SetVisibility(bDrill);
 		Auger->SetVisibility(bDrill);
-		Digger->SetRelativeLocation(FVector(Mountain::Face(Run.Dug)-100,-155,0));
-		bAugerRunning = bDrill && !Run.bDrillPaused && Run.Dirt.Num() < Mountain::MaxLoose - 4
+		const FTransform Rig = FMountainRun::LaneX(Run.DrillLane);
+		Digger->SetRelativeLocation(Rig.TransformPosition(FVector(Run.FaceAt(Run.DrillLane)-100,-155,0)));
+		Digger->SetRelativeRotation(Rig.Rotator());
+		bAugerRunning = bDrill && !Run.bDrillPaused && !Run.Blocked(Run.DrillLane) && Run.Dirt.Num() < Mountain::MaxLoose - 4
 			&& Run.Bag(-1) < Mountain::GroundLimit - 4;
 		if (!bAugerRunning) Auger->SetRelativeLocation(FVector(46,0,56));
 
 		Hauler->SetVisibility(Run.Cart > 0);
-		if (!Run.Cart) Hauler->SetRelativeLocation(FVector(-190,100,0));
+		if (!Run.Cart) Hauler->SetRelativeLocation(Kop::CartHome);
 		const int Count = Run.Cart > 0 ? Run.Bag(Mountain::HaulerId) : 0;
 		Cargo->SetVisibility(Count > 0);
 		if (Count > 0)
@@ -389,25 +528,68 @@ void AMountainSide::Refresh()
 		Vein->SetVisibility(Run.HasVein());
 		if (bVeinMoved) Vein->SetRelativeLocation(TargetPos);
 	}
-	if (RenderedDug != Run.Dug || bVeinMoved)
+	int FrameCount = 0;
+	for (int Lane=0; Lane<3; ++Lane)
 	{
-		RenderedDug = Run.Dug;
-		const double FaceX = Mountain::Face(Run.Dug);
-		const int32 Layer = GalleryLayer(FaceX);
-		Face->SetRelativeLocation(FVector(FaceX+40,0,160));
-		Face->SetVisibility(!Run.Outside(),true);
-		Face->SetCollisionEnabled(Run.Outside() ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
-		for (auto* S : Stones)
+		const FTransform X = FMountainRun::LaneX(Lane);
+		for (int i=0; i<Run.Braces[Lane]; ++i)
 		{
+			if (FrameCount >= Frames.Num())
+			{
+				FKit K;
+				for (int S : {-1,1})
+				{
+					K.Paint(Kop::Steel*.8f,.75f).Box(FVector(0,S*232,150),{22,20,300},2);
+					K.Paint(Kop::Yellow,.3f).Box(FVector(0,S*232,95),{25,23,16},1).Box(FVector(0,S*232,205),{25,23,16},1);
+					K.Paint(Kop::Steel*.8f,.75f).Cyl(FVector(0,S*225,215),7,7,95,6,false,FVector(0,-S,1).GetSafeNormal());
+				}
+				K.Paint(Kop::Steel*.8f,.75f).Box({0,0,292},{24,520,22},2);
+				Frames.Add(Kop::Make(this,Cave,K));
+			}
+			Frames[FrameCount]->SetRelativeLocation(X.TransformPosition(FVector(FMountainRun::FaceFor(Lane,FMountainRun::Gate(Lane,i))-45,0,0)));
+			Frames[FrameCount]->SetRelativeRotation(X.Rotator());
+			Frames[FrameCount++]->SetVisibility(true);
+		}
+		const double FaceX = Run.FaceAt(Lane);
+		if (const int Parts = BeltLength(Lane); Parts != BeltParts[Lane]) BuildBelt(Lane,Parts);
+		UBoxComponent* Face = Faces[Lane];
+		const bool bOpen = !Lane && Run.Outside();
+		// The key also changes with a new brace, which unveils richer rock.
+		const int64 Key = Lane ? Run.SideDigs*4 + Run.Braces[Lane] : Run.Dug;
+		if (RenderedDug[Lane] == Key && (Lane || !bVeinMoved))
+		{
+			Warn[Lane]->SetVisibility(!bOpen && Run.AtGate(Lane));
+			continue;
+		}
+		RenderedDug[Lane] = Key;
+		const int32 Layer = Lane ? Run.Braces[Lane] : GalleryLayer(FaceX);
+		Face->SetRelativeLocation(X.TransformPosition(FVector(FaceX+40,0,160)));
+		Face->SetVisibility(!bOpen,true);
+		Warn[Lane]->SetVisibility(!bOpen && Run.AtGate(Lane));
+		Face->SetCollisionEnabled(bOpen ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
+		const int PerFace = Stones.Num()/3;
+		for (int Ix=Lane*PerFace; Ix<(Lane+1)*PerFace; ++Ix)
+		{
+			auto* S = Stones[Ix];
 			FVector P = S->GetRelativeLocation();
-			if (Layer != RenderedLayer)
+			if (Layer != RenderedLayer[Lane])
 			{
 				// Stable facets as we dig. Only the mineral bands change between strata.
 				const int32 Seed = 1 + int32(P.Y+280)*10 + int32(P.Z+160)/40;
 				const double Band = FMath::Sin(.035*P.Z+.011*P.Y+Layer);
 				const float Shade = .68f + .66f*Kop::Hash(Seed,Layer,0,316);
 				FKit Tile;
-				Tile.Paint(GalleryRock(Layer,Band>.64)*Shade).Rock(FVector::ZeroVector,{31,38,38},Seed);
+				if (!Lane) Tile.Paint(GalleryRock(Layer,Band>.64)*Shade).Rock(FVector::ZeroVector,{31,38,38},Seed);
+				else
+				{
+					// Ore shows as metal lumps, coal as black glass, crystals only behind the first brace.
+					const float Pick = Kop::Hash(Seed,Layer,Lane,77);
+					Tile.Paint((Lane == 1 ? FLinearColor(.27f,.13f,.085f) : FLinearColor(.075f,.085f,.11f))*Shade).Rock(FVector::ZeroVector,{31,38,38},Seed);
+					if (Lane == 2 && Layer && Pick < .1f + .05f*Layer)
+						for (int J=0; J<3; ++J) Tile.Paint(FLinearColor(.25f,.62f,1.f),.1f,.8f).Cyl({-14,0,0},7,0,34,5,false,FVector(-1,J-1,.5f*J-.4f).GetSafeNormal());
+					else if (Pick > .72f - .06f*Layer)
+						Tile.Paint(Lane == 1 ? FLinearColor(.75f,.36f,.16f) : FLinearColor(.02f,.022f,.03f),.8f,Lane == 1 ? .15f : 0).Rock({-19,0,0},{20,19,17},Seed+3);
+				}
 				S->CreateMeshSection(0,Tile.V,Tile.T,Tile.N,Tile.UV,Tile.UV1,Tile.None,Tile.None,
 					Tile.C,TArray<FProcMeshTangent>(),false);
 			}
@@ -415,46 +597,41 @@ void AMountainSide::Refresh()
 			const double Stratum = (FaceX-380.)/320.;
 			const double Ripple = FMath::Sin(Stratum + P.Y*.04 + P.Z*.02);
 			P.X += 5*Ripple;
-			if (Run.HasVein())
+			if (!Lane && Run.HasVein())
 			{
 				const double D = FVector2D(P.Y-TargetPos.Y,P.Z+160-TargetPos.Z).Size();
 				P.X += FMath::Clamp(46.-D*.65,0.,26.);
 			}
 			for (const FVector& Cut : Run.Cuts)
 			{
+				if (int(Cut.X)/1000 != Lane) continue;
 				const double D = FVector2D(P.Y-Cut.Y,P.Z+160-Cut.Z).Size();
-				P.X += FMath::Max(0., Cut.X - D*.48);
+				P.X += FMath::Max(0., Cut.X - 1000*Lane - D*.48);
 			}
 			P.X = FMath::Min(P.X, 19.);
 			S->SetRelativeLocation(P);
 		}
-		RenderedLayer = Layer;
+		RenderedLayer[Lane] = Layer;
 	}
-	int NormalCount = 0, GoldCount = 0;
+	while (FrameCount < Frames.Num()) Frames[FrameCount++]->SetVisibility(false);
+	int NormalCount = 0, GoldCount = 0, OreCount = 0, CoalCount = 0, GemCount = 0;
 	for (const FMountainClod& D : Run.Dirt)
 	{
 		if (D.Carrier >= 0) continue;
-		auto& Pool = D.bGold ? Nuggets : Pieces;
-		int& Index = D.bGold ? GoldCount : NormalCount;
+		auto& Pool = D.bGold ? Nuggets : D.Kind == 1 ? Ores : D.Kind == 2 ? Coals : D.Kind == 3 ? Gems : Pieces;
+		int& Index = D.bGold ? GoldCount : D.Kind == 1 ? OreCount : D.Kind == 2 ? CoalCount : D.Kind == 3 ? GemCount : NormalCount;
 		if (Index >= Pool.Num())
 		{
 			FKit K;
-			if (D.bGold)
-			{
-				K.Paint(FLinearColor(1.f,.48f,.02f),.7f,.63f).Rock({0,0,0},{20,17,15},Index+13);
-				K.Paint(FLinearColor(1.f,.79f,.14f),.5f,.92f).Rock({-7,4,10},{12,10,9},Index+56);
-				OreGlint(K,{-5,1,29},9);
-			}
-			else
-			{
-				K.Paint(Kop::Wood,0,.48f).Rock(FVector::ZeroVector,{19,17,15},Index+13);
-				K.Paint(FLinearColor(.34f,.76f,1.f),0,.8f).Cyl({0,0,24},0,4,6,5,false);
-			}
+			Kop::ClodModel(K,D.bGold ? 4 : D.Kind,Index);
 			Pool.Add(Kop::Make(this,Cave,K));
 		}
 		Pool[Index]->SetRelativeLocation(D.Pos);
 		Pool[Index++]->SetVisibility(true);
 	}
 	while (NormalCount < Pieces.Num()) Pieces[NormalCount++]->SetVisibility(false);
+	while (OreCount < Ores.Num()) Ores[OreCount++]->SetVisibility(false);
+	while (CoalCount < Coals.Num()) Coals[CoalCount++]->SetVisibility(false);
+	while (GemCount < Gems.Num()) Gems[GemCount++]->SetVisibility(false);
 	while (GoldCount < Nuggets.Num()) Nuggets[GoldCount++]->SetVisibility(false);
 }

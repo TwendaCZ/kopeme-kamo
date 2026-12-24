@@ -33,10 +33,8 @@ constexpr Amount Price(int row, int level)
 		for (int i = 0; i < level; ++i) cost *= 7;
 		return cost;
 	}
-	// Preserve the first eight steps. Later purchases take progressively
-	// more loads even as bigger bags and the drill increase throughput.
-	const Amount depth = level > 8 ? level - 8 : 0;
-	return BasePower(level) * (4 + 2 * level + level * level / 4 + depth * depth * depth / 16);
+	// Later purchases take more loads. Side galleries and the furnace shorten that.
+	return BasePower(level) * (4 + 2 * level + 4 * level * level);
 }
 inline bool Buy(int row, int& level, Amount& cash)
 {
@@ -73,5 +71,8 @@ constexpr Amount Scoop(Amount dug, Amount power) { return power < Goal - dug ? p
 // Each order of magnitude opens another gallery. Keep the actual percentage exact.
 inline double Face(Amount dug) { return 380. + 165. * std::log1p(dug / 16.); }
 constexpr int Exit = 4140;
-constexpr int Counter = -320;
+constexpr int Counter = -420;
+constexpr int Pivot = -1800; // the two bases stand back to back
+// Progress for people: metres of tunnel, evenly spread over the whole mountain.
+inline double Metres(Amount dug) { return (Face(dug) - 380.) / 100.; }
 }

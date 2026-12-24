@@ -2,7 +2,7 @@
 
 namespace
 {
-	const FVector FleetDock(-190,100,0);
+	const FVector FleetDock(-400,60,0);
 
 	// Prioritise a short trip when two loads have equal priority. Reserved
 	// indices are only valid for this step; removals never swap the tail.
@@ -42,7 +42,7 @@ void AMountainSide::FleetCommand(int32 Action, AKopPC* PC)
 		if (!Bought)
 		{
 			PC->ClientToast(F.Total() < F.Required(Trade) ? TEXT("Nejdřív rozšiř flotilu.") :
-				!F.Price(Trade) ? TEXT("Dosažen limit robotů.") : TEXT("Chybí peníze nebo díly."),2);
+				!F.Price(Trade) ? TEXT("Dosažen limit robotů.") : TEXT("Chybí peníze nebo šrouby."),2);
 			return;
 		}
 		PC->ClientToast(FString::Printf(TEXT("Posily +%d   •   Flotila %d / %d"),Bought,F.Total(),FRobotFleet::MaxUnits),1);
@@ -51,7 +51,7 @@ void AMountainSide::FleetCommand(int32 Action, AKopPC* PC)
 	{
 		if (!F.Upgrade(Action-30))
 		{
-			PC->ClientToast(TEXT("Ověř počet dílů, vlastnictví robota a úroveň výzkumu."),2);
+			PC->ClientToast(TEXT("Na vylepšení chybí šrouby nebo robot."),2);
 			return;
 		}
 		PC->ClientToast(TEXT("Výzkum dokončen pro celou skupinu."),1);
@@ -68,7 +68,7 @@ void AMountainSide::FleetCommand(int32 Action, AKopPC* PC)
 	{
 		if (!F.Total() || F.Boost > 0 || F.Cooldown > 0 || F.Parts < F.BoostCost())
 		{
-			PC->ClientToast(TEXT("Turbo není připravené. Zkontroluj čas a díly."),2);
+			PC->ClientToast(TEXT("Turbo není připravené. Zkontroluj čas a šrouby."),2);
 			return;
 		}
 		F.Parts -= F.BoostCost();
@@ -77,6 +77,7 @@ void AMountainSide::FleetCommand(int32 Action, AKopPC* PC)
 		MultiToast(TEXT("Turbo! Výkon flotily +75 %. Hlídej teplotu."),1);
 	}
 	else if (Action == 51) F.Priority = (F.Priority+1)%3;
+	else if (Action == 52) Run.FleetLane = (Run.FleetLane+1)%3;
 	else return;
 
 	Changed();
@@ -100,7 +101,7 @@ void AMountainSide::SimulateFleet(float Dt)
 	// transport and power, or accept a warm, slower line that still functions.
 	const float Excess = FMath::Max(0.f,F.Demand()-F.Supply());
 	const float ThermalLoad = .055f*F.Demand() + .065f*Excess + (F.Boost>0 ? 4.5f : 0);
-	F.Heat = FMath::Clamp(F.Heat + Dt*(ThermalLoad-1.25f-F.Rate(4)),0.f,100.f);
+	F.Heat = FMath::Clamp(F.Heat + Dt*(ThermalLoad-1.25f-.8f*F.Fans-F.Rate(4)),0.f,100.f);
 	F.Polish = FMath::Min(100.f,F.Polish+Dt*F.Rate(3));
 	F.Fabrication = FMath::Min(100.f,F.Fabrication+Dt*F.Rate(6));
 	if (!bOpen)
@@ -110,22 +111,25 @@ void AMountainSide::SimulateFleet(float Dt)
 		F.Blast = FMath::Min(1.f,F.Blast+Dt*F.Rate(7));
 		int Free = FMath::Min(Mountain::GroundLimit-Run.Bag(-1),Mountain::MaxLoose-Run.Dirt.Num())-4;
 		const int64 Base = Mountain::Power(Run.Levels[0],Run.Escapes);
-		if (F.Active(7) && F.Blast >= 1 && Free > 0)
+		const int Dig = Run.FleetLane;
+		const FTransform X = FMountainRun::LaneX(Dig);
+		auto Hit = [&](double Y, double Z) { return X.TransformPosition(FVector(Run.FaceAt(Dig),Y,Z)); };
+		if (F.Active(7) && F.Blast >= 1 && Free > 0 && !Run.Blocked(Dig))
 		{
 			F.Blast = 0;
-			Excavate(FVector(Mountain::Face(Run.Dug),0,140),true,Base*12,false,true);
+			Excavate(Hit(0,140),true,Dig,FMath::Min(Base*12,Mountain::Goal),false,true);
 			--Free;
 			bDirty = true;
 		}
-		while (F.Active(0) && F.Work >= 1 && Free > 0 && !Run.Outside())
+		while (F.Active(0) && F.Work >= 1 && Free > 0 && !Run.Outside() && !Run.Blocked(Dig))
 		{
-			const bool bGold = F.Scan >= 1;
+			const bool bGold = !Dig && F.Scan >= 1;
 			if (bGold) F.Scan -= 1;
 			F.Work -= 1;
 			NextMiner = (NextMiner + 1)%F.Active(0);
 			const int Y = (NextMiner*83 + 53)%370 - 185;
 			const int Z = 50 + (NextMiner*53)%185;
-			Excavate(FVector(Mountain::Face(Run.Dug),Y,Z),true,(Base+1)/2,bGold);
+			Excavate(Hit(Y,Z),true,Dig,(Base+1)/2,bGold);
 			--Free;
 			bDirty = true;
 		}
@@ -142,10 +146,19 @@ void AMountainSide::SimulateFleet(float Dt)
 		if (Route.Load >= Capacity) Route.bReturning = true;
 		if (Route.bReturning)
 		{
-			Route.Pos = FMath::VInterpConstantTo(Route.Pos,FleetDock,Dt,Speed);
+			Route.Pos = FMath::VInterpConstantTo(Route.Pos,FMountainRun::Path(Route.Pos,FleetDock),Dt,Speed);
 			if (Route.Pos.Equals(FleetDock,1.))
 			{
-				Settle(Route.Load,Route.Gold,Route.Value,true);
+				int Raws = 0;
+				for (int K=0; K<3; ++K)
+				{
+					StoreRaw(K,Route.Raw[K],Route.RawValue[K]);
+					Raws += Route.Raw[K];
+				}
+				F.Parts += Raws;
+				F.Delivered += Raws;
+				Award(Raws);
+				Settle(Route.Load-Raws,Route.Gold,Route.Value,true);
 				Route = FFleetRoute();
 				bDirty = true;
 			}
@@ -161,10 +174,11 @@ void AMountainSide::SimulateFleet(float Dt)
 		Taken[i] = true;
 		const FMountainClod& D = Run.Dirt[i];
 		const FVector Target(D.Pos.X,D.Pos.Y,0);
-		Route.Pos = FMath::VInterpConstantTo(Route.Pos,Target,Dt,Speed);
+		Route.Pos = FMath::VInterpConstantTo(Route.Pos,FMountainRun::Path(Route.Pos,Target),Dt,Speed);
 		if (FVector::DistSquared(Route.Pos,Target) > 42.*42.) continue;
 		++Route.Load;
-		Route.Value += D.Value;
+		if (D.Kind) { ++Route.Raw[D.Kind-1]; Route.RawValue[D.Kind-1] += D.Value; }
+		else Route.Value += D.Value;
 		if (D.bGold) ++Route.Gold;
 		Route.Wait = 0;
 		Run.Dirt.RemoveAt(i);

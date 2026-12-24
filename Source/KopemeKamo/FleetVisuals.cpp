@@ -230,7 +230,7 @@ bool AtFace(int Trade)
 bool Working(const FMountainRun& Run, int Trade, bool bRoom)
 {
 	const FRobotFleet& Fleet = Run.Fleet;
-	if (!Fleet.Enabled[Trade] || (AtFace(Trade) && Run.Outside())) return false;
+	if (!Fleet.Enabled[Trade] || (AtFace(Trade) && (Run.Outside() || Run.Blocked(Run.FleetLane)))) return false;
 	switch (Trade)
 	{
 	case Miner:
@@ -272,14 +272,15 @@ void AMountainSide::AnimateFleet(float Dt)
 	}
 	const bool bReset = VisualEpoch!=Run.Escapes;
 	VisualEpoch = Run.Escapes;
-	const double FaceX = Mountain::Face(Run.Dug);
+	const double FaceX = Run.FaceAt(Run.FleetLane);
+	const FTransform Gallery = FMountainRun::LaneX(Run.FleetLane);
 	const float Now = GetWorld()->GetTimeSeconds();
 	const float Blend = FMath::Min(1.f,Dt*16.f);
 	const float Drive = Fleet.Boost>0 ? 1.75f : 1.f;
 	const bool bRoom = Run.Dirt.Num()<Mountain::MaxLoose-4 && Run.Bag(-1)<Mountain::GroundLimit-4;
 	const int Capacity = FMath::Max(1,Fleet.CargoCap());
 	double RouteX[FRobotFleet::MaxUnits] = {};
-	QueueCouriers(Fleet,FaceX,RouteX);
+	QueueCouriers(Fleet,Mountain::Face(Run.Dug),RouteX);
 
 	// Reserve two heights on each side. Shrink the formation only if the
 	// occupied bays would overlap in a short gallery. Leave the old rig room.
@@ -290,13 +291,13 @@ void AMountainSide::AnimateFleet(float Dt)
 		int& Bays = AtFace(Trade) ? FrontBays : RearBays;
 		Bays = FMath::Max(Bays,BayFor(Trade,Fleet.Counts[Trade]-1)+1);
 	}
-	const double Rear = Mountain::Counter+65.;
-	const double Scale = FMath::Min(1.,(FaceX-188.-Rear)/(FMath::Max(1,FrontBays+RearBays)*62.));
+	const double Rear = -240.;
+	const double Scale = FMath::Clamp((FaceX-120.)/(FMath::Max(1,FrontBays)*62.),.45,1.);
 	const double Spacing = 62.*Scale;
 	APlayerCameraManager* Camera = UGameplayStatics::GetPlayerCameraManager(this,0);
-	const FVector Eye = Camera ? Mountain::WorldPoint(Camera->GetCameraLocation(),Lane) : FVector::ZeroVector;
+	const FVector Eye = Camera ? Mountain::WorldPoint(Camera->GetCameraLocation(),Team) : FVector::ZeroVector;
 	FVector Look = Camera ? Camera->GetCameraRotation().Vector() : FVector::ZeroVector;
-	if (Lane) { Look.X = -Look.X; Look.Y = -Look.Y; }
+	if (Team) { Look.X = -Look.X; Look.Y = -Look.Y; }
 	const FVector Aim = Run.HasVein() ? Run.VeinCenter()-Eye : FVector::ZeroVector;
 	const double AimLengthSq = Aim.SizeSquared();
 
@@ -325,15 +326,20 @@ void AMountainSide::AnimateFleet(float Dt)
 			const bool bHigh = Trade==Miner || Trade==Mechanic || Trade==Generator;
 			const int Bay = BayFor(Trade,I);
 			const double Front = FaceX-(bHigh ? 8.+38.*Scale : 188.);
-			const double Size = Trade==Courier ? .94 : Scale;
+			const double Size = Trade==Courier ? .94 : bCutting ? FMath::Max(.6,Scale) : 1.;
 			const bool bSnap = bReset || !Body || !Body->IsVisible();
-			FVector P(bCutting ? Front-Bay*Spacing : Rear+Bay*Spacing, S*158., (bHigh ? 228. : 60.)+Bob);
+			FVector P(bCutting ? Front-Bay*Spacing : Rear-Bay*62., S*(bCutting ? 158. : bHigh ? 130. : 172.), (bCutting ? (bHigh ? 228. : 60.) : bHigh ? 248. : 216.)+Bob);
 			FRotator R(Wave*2,Trade==Miner || Trade==Demolition ? 0 : -90*S,Wave*3);
 			if (Trade==Courier)
 			{
 				const FFleetRoute& Route = Fleet.Routes[I];
 				P = FVector(RouteX[I],S*((I/2)%2 ? 80. : 27.)+Route.Pos.Y*.015,227.+Bob);
 				R.Yaw = Route.bReturning ? 180. : 0.;
+				if (FMath::Abs(Route.Pos.Y) > 240.)
+				{
+					P = FVector(60.+(Route.Pos.X-60.)*.015+S*((I/2)%2 ? 80. : 27.),Route.Pos.Y,227.+Bob);
+					R.Yaw += Route.Pos.Y < 0 ? -90. : 90.;
+				}
 				if (!bSnap)
 				{
 					const FVector Prev = Body->GetRelativeLocation();
@@ -347,13 +353,18 @@ void AMountainSide::AnimateFleet(float Dt)
 			}
 			else if (bCutting && bPowered) P.X += Wave*2*Scale;
 			if (!bPowered) R.Pitch = -10;
+			if (bCutting)
+			{
+				P = Gallery.TransformPosition(P);
+				R = (Gallery.GetRotation()*R.Quaternion()).Rotator();
+			}
 
 			if (!Body)
 			{
 				if (!BuildsLeft) continue;
 				--BuildsLeft;
 				FKit Shell, Implement;
-				Model(Trade,Lane,Shell,Implement);
+				Model(Trade,Team,Shell,Implement);
 				Body = Kop::Make(this,Cave,Shell,P);
 				Tool = Kop::Make(this,Body,Implement);
 				Body->SetCastShadow(false);

@@ -86,8 +86,8 @@ void AKopState::Vote(AKopChar* Player)
 		return;
 	}
 	MultiToast(!Votes ? TEXT("Návrh zrušen.") : Votes == 1 ?
-		TEXT("Východ navrhuje nový závod. Západ má 45 s na potvrzení u pultu.") :
-		TEXT("Západ navrhuje nový závod. Východ má 45 s na potvrzení u pultu."),1);
+		TEXT("Východ navrhuje nový závod. Západ má 45 s na potvrzení u svého výkupu.") :
+		TEXT("Západ navrhuje nový závod. Východ má 45 s na potvrzení u svého výkupu."),1);
 	ForceNetUpdate();
 }
 
@@ -106,7 +106,8 @@ void AMountainSide::RestartShift(bool bPrestige)
 		Run.Fleet.Blueprints = Plans;
 		Run.NextMountain(false);
 	}
-	CartPos = FVector(-190,100,0);
+	CartPos = Kop::CartHome;
+	JobTime = BeltTimer = 0;
 	DrillTimer = GatherTimer = WaitTimer = FleetClock = FleetFx = 0;
 	bReturning = false;
 	NextMiner = 0;

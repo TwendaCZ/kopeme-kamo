@@ -8,10 +8,12 @@ struct FFleetRoute
 {
 	GENERATED_BODY()
 
-	UPROPERTY() FVector Pos = FVector(-190,100,0);
+	UPROPERTY() FVector Pos = FVector(-400,60,0);
 	UPROPERTY() int32 Load = 0;
 	UPROPERTY() int64 Value = 0;
 	UPROPERTY() int32 Gold = 0;
+	UPROPERTY() int32 Raw[3] = {};        // iron, coal, crystal; part of Load, not of Value
+	UPROPERTY() int64 RawValue[3] = {};
 	UPROPERTY() float Wait = 0;
 	UPROPERTY() bool bReturning = false;
 };
@@ -31,6 +33,8 @@ struct FRobotFleet
 	UPROPERTY() TArray<int32> Enabled;
 	UPROPERTY() TArray<int32> Tiers;
 	UPROPERTY() TArray<FFleetRoute> Routes;
+	UPROPERTY() int32 Plant = 0;           // levels of the generator and ventilation buildings
+	UPROPERTY() int32 Fans = 0;
 	UPROPERTY() int32 Priority = 0;
 	UPROPERTY() float Heat = 0;
 	UPROPERTY() float Boost = 0;

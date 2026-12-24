@@ -162,6 +162,33 @@ def sounds():
         save("S_Yell%d" % i, mix(*parts), .7)
 
 
+def soft(s, edge):
+    # fades in and out, so the next copy can start before this one ends and it sounds without a break
+    k = int(edge * SR)
+    return [v * min(1, i / k, (len(s) - i) / k) for i, v in enumerate(s)]
+
+
+def factory():
+    # zvuky tovarny: S_F*
+    grind = noise(1.1, .2, 0, .03)
+    save("S_FDrill", soft(mix((tone(1.1, 74, 0, ((1, 1), (2, .7), (3, .5), (5, .25)), vib=.02), 1, 0),
+                              ([v * (.55 + .45 * math.sin(i / SR * 88)) for i, v in enumerate(grind)], 1.6, 0)), .3), .5)
+    fire = mix((noise(1.7, .035, 0), 5, 0), *[(noise(.03, .5, 120), R.uniform(.3, .9), R.uniform(.1, 1.5)) for _ in range(16)])
+    save("S_FFire", soft(fire, .4), .5)
+    save("S_FPress", mix((noise(.35, .5, 9, .3), .35, 0), (tone(.16, lambda t: 150 - 300 * t, 22), 1.2, .3), (noise(.08, .3, 50), 1, .3),
+                         (tone(.25, 640, 16, ((1, 1), (2.7, .4))), .25, .31), (noise(.4, .6, 10, .4), .3, .45)), .55)
+    save("S_FHum", soft(mix((tone(1.1, 55, 0, ((1, 1), (2, .8), (4, .25))), 1, 0),
+                            *[(tone(.07, 95, 40), .9, o * .11) for o in range(9)]), .3), .5)
+    save("S_FFly", soft(tone(1.1, 210, 0, ((1, 1), (2, .35), (3, .2)), vib=.012), .3), .4)
+
+
+if sys.argv[2:] == ["factory"]:
+    R = random.Random(11)
+    factory()
+    print("synth ok")
+    sys.exit()
 rock()
 sounds()
+R = random.Random(11)
+factory()
 print("synth ok")

@@ -33,12 +33,20 @@ namespace Kop
 {
 	UProceduralMeshComponent* Make(AActor* Owner, USceneComponent* Parent, const FKit& Kit, FVector Loc = FVector::ZeroVector, const TCHAR* Mat = TEXT("M_Prop"));
 	UMaterialInterface* Mat(const TCHAR* Name);
-	void Sfx(const UObject* Ctx, const TCHAR* Name, FVector Loc, float Vol = 1.f, float Pitch = 0.f);
+	bool Sfx(const UObject* Ctx, const TCHAR* Name, FVector Loc, float Vol = 1.f, float Pitch = 0.f); // false = no such sound
+	float Loud();              // 0..1, chosen in the pause menu and remembered
+	void SetLoud(float V);
+	bool Advise();             // the adviser may be switched off by those who know the game
+	void SetAdvise(bool bOn);
+	bool Pretty();             // shadows, bounced light and dust in the air; off = faster on weaker computers
+	void SetPretty(bool bOn);
+	void ApplyPretty();
 	void Sfx2D(const UObject* Ctx, const TCHAR* Name, float Vol = 1.f, float Pitch = 1.f);
 	void Debris(UWorld* W, FVector Loc, FLinearColor Col, int32 Count, float Size, float Speed);
 	void Puff(UWorld* W, FVector Loc, FLinearColor Col, int32 Count, float Size, float Life);
 
 	void PickModel(FKit& K, int32 Level);
+	void ClodModel(FKit& K, int32 Kind, int32 Seed); // 0 dirt, 1 iron ore, 2 coal, 3 crystal, 4 gold
 
 	float Hash(int32 X, int32 Y, int32 Z, int32 Seed);
 	float Noise(FVector P, int32 Seed);

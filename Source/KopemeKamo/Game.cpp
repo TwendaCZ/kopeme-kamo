@@ -18,8 +18,8 @@ IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, KopemeKamo, "KopemeKamo");
 
 static const TCHAR* MountainSlot(bool bDuel, int Index)
 {
-	if (bDuel) return Index ? TEXT("Duel_v1_recovery") : TEXT("Duel_v1");
-	return Index ? TEXT("Hora_v1_recovery") : TEXT("Hora_v1");
+	if (bDuel) return Index ? TEXT("Duel_v2_recovery") : TEXT("Duel_v2");
+	return Index ? TEXT("Hora_v3_recovery") : TEXT("Hora_v3");
 }
 
 void UKopGameInstance::Init()
@@ -175,6 +175,8 @@ void UKopGameInstance::Join(const FString& IP)
 	APlayerController* PC = GetFirstLocalPlayerController();
 	if (!NetError.IsEmpty()) { if (AKopPC* K = Cast<AKopPC>(PC)) K->OpenMenu(3); return; }
 	UseSteamDriver(!bIp);
+	NetError = TEXT("Připojuji se… Může to chvilku trvat.");
+	if (AKopPC* K = Cast<AKopPC>(PC)) K->OpenMenu(3);
 	if (PC) PC->ClientTravel(FString::Printf(TEXT("%s?Kopac=%s"), *To, *UrlName(PlayerName)), TRAVEL_Absolute);
 }
 
@@ -184,9 +186,10 @@ AKopState* AKopState::Get(const UObject* C) { return C && C->GetWorld() ? C->Get
 void AMountainSide::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-	DOREPLIFETIME(AMountainSide, Lane);
+	DOREPLIFETIME(AMountainSide, Team);
 	DOREPLIFETIME(AMountainSide, Run);
 	DOREPLIFETIME(AMountainSide, CartPos);
+	DOREPLIFETIME(AMountainSide, JobTime);
 	DOREPLIFETIME(AMountainSide, bReturning);
 }
 
@@ -198,11 +201,11 @@ void AMountainSide::Changed()
 
 void AMountainSide::MultiToast_Implementation(const FString& Msg, uint8 Tone) {
 	AKopPC* PC = Cast<AKopPC>(GetWorld()->GetFirstPlayerController());
-	if (PC && PC->Ch() && PC->Ch()->Side == Lane)
+	if (PC && PC->Ch() && PC->Ch()->Side == Team)
 		if (AKopHUD* H = AKopHUD::Get(this)) H->Toast(Msg,Tone);
 }
-void AMountainSide::MultiSfx_Implementation(FName Snd, FVector_NetQuantize Loc, float Vol, float Pitch) { Kop::Sfx(this, *Snd.ToString(), Mountain::WorldPoint(Loc,Lane), Vol, Pitch); }
-void AMountainSide::MultiDebris_Implementation(FVector_NetQuantize Loc, FLinearColor Col, uint8 Count, float Size) { const FVector P = Mountain::WorldPoint(Loc,Lane); Kop::Debris(GetWorld(), P, Col, Count, Size, 260); Kop::Puff(GetWorld(), P, Col * 1.6f, 1, .35f, .6f); }
+void AMountainSide::MultiSfx_Implementation(FName Snd, FVector_NetQuantize Loc, float Vol, float Pitch) { Kop::Sfx(this, *Snd.ToString(), Mountain::WorldPoint(Loc,Team), Vol, Pitch); }
+void AMountainSide::MultiDebris_Implementation(FVector_NetQuantize Loc, FLinearColor Col, uint8 Count, float Size) { const FVector P = Mountain::WorldPoint(Loc,Team); Kop::Debris(GetWorld(), P, Col, Count, Size, 260); Kop::Puff(GetWorld(), P, Col * 1.6f, 1, .35f, .6f); }
 
 AKopGameMode::AKopGameMode()
 {
@@ -233,7 +236,7 @@ void AKopGameMode::InitGameState()
 	{
 		AMountainSide* M = GetWorld()->SpawnActor<AMountainSide>(
 			Mountain::WorldPoint(FVector::ZeroVector,Lane), FRotator(0,Lane ? 180 : 0,0));
-		M->Lane = Lane;
+		M->Team = Lane;
 		if (Lane) G->West = M; else G->East = M;
 	}
 	if (!bMenu && GI && GI->PendingSave)
@@ -266,27 +269,23 @@ void AKopGameMode::RestartPlayer(AController* C)
 {
 	if (bMenu || !C) return;
 	AKopState* G = GetGameState<AKopState>();
-	int TeamSize[2] = {};
+	int Crew = 0;
 	for (TActorIterator<AKopChar> It(GetWorld()); It; ++It)
-		if (It->GetController()) ++TeamSize[It->Side];
+		if (It->GetController()) ++Crew;
 	const bool bDuel = GetGameInstance<UKopGameInstance>()->bDuelSlot;
-	const int Team = C->IsLocalController() || (!bDuel && TeamSize[0] < TeamSize[1]) ? 0 : 1;
+	// Outside a duel everyone digs together in the eastern base.
+	const int Team = bDuel && !C->IsLocalController() ? 1 : 0;
 	const int32 Ix = bDuel ? Team : (C->IsLocalController() ? 0 : NextColor++);
 	const FRotator Facing(0,Team ? 180 : 0,0);
-	const FVector Start = Mountain::WorldPoint(bDuel ? DuelSpawn[Team] : FVector(-95, TeamSize[Team]*96,100),Team);
+	const FVector Start = Mountain::WorldPoint(bDuel ? DuelSpawn[Team] : FVector(-95, Crew*96 % 288,100),Team);
 	APawn* P = SpawnDefaultPawnAtTransform(C,FTransform(Facing,Start));
 	if (!P) return;
 	if (AKopChar* K = Cast<AKopChar>(P)) { K->ColorIx = Ix; K->Side = Team; }
 	C->SetPawn(P);
 	FinishRestartPlayer(C,Facing);
 	if (AKopChar* K = Cast<AKopChar>(P)) K->OnRep_Color();
-	if (Team && !G->bRace)
-	{
-		G->bRace = true;
-		G->MultiToast(TEXT("Závod! Kdo první vyjde ze svého tunelu, vyhrává."),1);
-	}
 	if (AKopPC* PC = Cast<AKopPC>(C))
-		PC->ClientToast(Team ? TEXT("Západ  /  oranžový tunel") : TEXT("Východ  /  modrý tunel"),1);
+		if (bDuel) PC->ClientToast(Team ? TEXT("Západ  /  oranžový tunel") : TEXT("Východ  /  modrý tunel"),1);
 }
 
 void AKopGameMode::Remember(AKopChar* Player)
@@ -294,8 +293,9 @@ void AKopGameMode::Remember(AKopChar* Player)
 	if (!Player || !GetGameInstance<UKopGameInstance>()->bDuelSlot) return;
 	const int Team = Player->Side;
 	const FVector Local = Mountain::WorldPoint(Player->GetActorLocation(),Team);
-	// A return from the rival tunnel or from on top of the scale starts beside the depot.
-	DuelSpawn[Team] = FVector(FMath::Clamp(Local.X,-145.,4460.), FMath::Clamp(Local.Y,-230.,230.),100);
+	// Side galleries, the rival's base and narrow spots between stations all start from the middle.
+	DuelSpawn[Team] = FMath::Abs(Local.Y) > 230 || Local.X < -1700 ? FVector(-95,0,100) :
+		FVector(FMath::Min(Local.X,4460.), Local.X < -200 ? 0 : Local.Y,100);
 }
 
 void AKopGameMode::Logout(AController* C)

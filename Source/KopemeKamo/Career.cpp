@@ -50,7 +50,7 @@ int FMountainRun::Capacity() const
 
 float FMountainRun::SwingDelay() const
 {
-	return Mountain::Delay(Levels[2]) / (1.f + .05f * Talents[1]);
+	return Mountain::Delay(Levels[2]) / ((1.f + .05f * Talents[1]) * (1.f + .12f * Builds[2]));
 }
 
 float FMountainRun::WalkSpeed() const
@@ -63,7 +63,7 @@ int64 FMountainRun::BotPrice(int Index) const
 	if (Index != 0 && Index != 1) return 0;
 	const int Level = Index == 0 ? Drill : Cart;
 	if (Level >= 10) return 0;
-	return (Index == 0 ? 160LL : 96LL) << (3 * Level);
+	return (Index == 0 ? 1600LL : 960LL) << (3 * Level);
 }
 
 int64 FMountainRun::DrillPower() const
@@ -78,7 +78,7 @@ int64 FMountainRun::DrillPower() const
 
 float FMountainRun::DrillDelay() const
 {
-	return 3.2f / (1.f + .33f * (Drill - 1));
+	return 3.2f / ((1.f + .33f * (Drill - 1)) * (1.f + .25f * Builds[4]));
 }
 
 int FMountainRun::CartCapacity() const
@@ -88,5 +88,5 @@ int FMountainRun::CartCapacity() const
 
 float FMountainRun::CartSpeed() const
 {
-	return Cart ? 240.f + 90.f * Cart : 0.f;
+	return Cart ? (240.f + 90.f * Cart) * (1.f + .25f * Builds[4]) : 0.f;
 }

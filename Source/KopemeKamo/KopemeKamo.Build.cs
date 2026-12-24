@@ -5,6 +5,7 @@ public class KopemeKamo : ModuleRules
 	public KopemeKamo(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+		bUseUnity = false;
 		PublicDependencyModuleNames.AddRange(new string[] {
 			"Core", "CoreUObject", "Engine", "InputCore", "NetCore", "PhysicsCore",
 			"Slate", "SlateCore", "ProceduralMeshComponent", "Sockets",

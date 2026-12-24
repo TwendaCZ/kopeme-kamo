@@ -206,7 +206,7 @@ void AKopChar::BuildPick()
 {
 	const AKopState* State = AKopState::Get(this);
 	const AMountainSide* G = State ? State->LaneFor(Side) : nullptr;
-	const int32 L = G ? G->Run.Levels[0] : 0;
+	const int32 L = G ? G->Run.Levels[0] : Tool;
 	// Rebuild only at visible milestones, including when a replicated pawn is possessed.
 	const int32 Tier = L >= 48 ? 48 : L >= 32 ? 32 : L >= 18 ? 18 : L >= 8 ? 8 : L >= 2 ? 2 : L;
 	const int32 Want = Tier * 2 + (IsLocallyControlled() ? 1 : 0);
@@ -245,11 +245,11 @@ void AKopChar::LocalTick(float Dt)
 {
 	AKopPC* PC = Cast<AKopPC>(GetController());
 	const float Now = GetWorld()->GetTimeSeconds();
-	const bool bMenu = PC && (PC->Menu.IsValid() || PC->bTalents || PC->bFleet);
+	const bool bMenu = PC && (PC->Menu.IsValid() || PC->bFleet);
 	const AKopState* State = AKopState::Get(this);
 	const AMountainSide* G = State ? State->LaneFor(Side) : nullptr;
 	// The initial E press is handled by the controller. Never repeat a sale.
-	if (G && PC && !bMenu && !AtCounter() && PC->IsInputKeyDown(EKeys::E))
+	if (G && PC && !bMenu && !Station() && PC->IsInputKeyDown(EKeys::E))
 	{
 		GatherHeld = FMath::Min(.32f, GatherHeld + Dt);
 		if (GatherHeld >= .32f && G->Run.Bag(ColorIx) < G->Run.Capacity() && G->Run.Nearest(Mountain::WorldPoint(GetActorLocation(),Side)) != INDEX_NONE)

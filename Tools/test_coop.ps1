@@ -1,7 +1,8 @@
-﻿# Spusti hostitele a klienta vedle sebe, oba hraji sami. Vystup: Saved\Bot
-param([string]$Exe = '', [int]$Timeout = 170)
+# Spusti hostitele a klienta vedle sebe, oba hraji sami. Vystup: Saved\Bot
+param([string]$Exe = '', [int]$Timeout = 170, [switch]$Duel)
 $root = Split-Path $PSScriptRoot
 $common = @('-windowed', '-RenderOffscreen', '-nosound', '-ResX=1280', '-ResY=720', '-KopNoSave', '-nosplash', '-unattended', '-NoVerifyGC')
+if ($Duel) { $common += '-KopDuel' }
 if ($Exe) { $bot = "$env:LOCALAPPDATA\KopemeKamo\Saved\Bot"; $pre = @() }
 else { $Exe = "$env:USERPROFILE\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe"; $pre = @("`"$root\KopemeKamo.uproject`"", '-game'); $bot = "$root\Saved\Bot" }
 if (-not (Test-Path -LiteralPath $Exe)) { throw "Unreal Editor or game executable not found at $Exe" }
