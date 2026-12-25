@@ -1,5 +1,33 @@
 # KOPEME, KÁMO! • Cesta z hory
 
+## Zahraj si hned · Sprint pro dva
+
+**[Stáhnout Kopeme-Kamo.zip pro PC](https://raw.githubusercontent.com/TwendaCZ/kopeme-kamo/codex/mountain-escape/Web/Kopeme-Kamo.zip)**
+
+Rozbal ZIP a otevři `Kopeme-Kamo.html` v Chromu nebo Edge s WebGL 2. Sprint je krátká 3D verze závodu pro klávesnici. Má vlastní pravidla a rekord. Nepotřebuje instalaci, Steam ani Unreal Engine.
+
+1. **Každý na svém PC** – oba stáhněte stejnou verzi. První zvolí **Vytvořit závod** a pošle kód druhému soukromě. Druhý klikne na **Připojit se** a vloží kód. Po spojení začne odpočet. Na konci můžete oba potvrdit odvetu.
+2. **Spolu na jednom PC** – vyberte **Dva na jednom PC**. Pro trénink slouží **Sólo na čas**. Oba režimy fungují i bez internetu.
+3. **Jak vyhrát** – drž W, při každém úderu zamiř na zlato a po prvním prodeji kup za 4 Kč krumpáč. Zlato má trojnásobnou cenu i sílu. Plný batoh se sám prodá. Za pět zásahů zlata získáš odstřel. Až vykopeš poslední kámen, drž W dál a proběhni cílem.
+
+| Akce ve Sprintu | Online, sólo a první hráč | Druhý na stejném PC |
+|---|---|---|
+| Běž a kopej | Drž W | Drž ↑ |
+| Miř vlevo nebo vpravo, pusť pro střed | A / D | ← / → |
+| Vrať se s částečným nákladem | S | ↓ |
+| Odpal nálož u stěny | Q | Pravý Shift |
+| Síla, batoh, vrták, vozík | 1–4 | 7–0 |
+
+**Esc** pozastaví hru oběma hráčům. **M** přepíná zvuk. Online hra posílá šifrovaný průběh závodu přes veřejný server EMQX nebo HiveMQ. Dostupnost závisí na serveru a síti obou hráčů. Pokud se nespojíte, hostitel zvolí **Jiný server a nový kód** a pošle nový kód. Při krátkém výpadku nechte okna otevřená. Po zavření okna nebo obnovení stránky založte nový závod.
+
+Pro vývoj Sprintu přejdi do `Web` a spusť `npm ci`, `npm test` a `npm run build`. Vznikne `dist/Kopeme-Kamo.html`. S nainstalovaným Chromem spustí `npm run check` místní zkoušku a `npm run check -- --online --full` celý závod a odvetu přes internet. Přidáním `--backup` vybereš druhý server. Při vydání zabal výsledný HTML soubor do `Web/Kopeme-Kamo.zip`.
+
+---
+
+## Původní hra v Unreal Engine
+
+Následující návod patří k dlouhé hře v Unreal Engine 5.9. Sprint používá zjednodušené ovládání a kratší tunely. Uložené pozice mezi verzemi nelze přenášet.
+
 Jsi uprostřed hory. V ruce máš lžičku. První záběr tě posune o 0,000000001 % blíž k dennímu světlu. Kopej před sebe, po jedné sbírej hroudy a po modrých šipkách je odnes k výkupu.
 
 ## Závod 1 na 1

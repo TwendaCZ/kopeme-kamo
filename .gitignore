@@ -10,3 +10,7 @@ Hotovo/
 *.sln
 *.slnx
 *.zip
+
+Web/node_modules/
+Web/dist/
+Web/qa/
